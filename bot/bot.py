@@ -66,7 +66,8 @@ def main():
     command_handler.user_command(application)
 
     # query reaction for inline buttons
-    application.add_handler(CallbackQueryHandler(chat.catch_query.func))
+    application.add_handler(CallbackQueryHandler(chat.catch_query.func,
+                                                 pattern=f"^{chat.captcha.CALLBACK_PREFIX}"))
 
     # check message text and react accordingly
     application.add_handler(MessageHandler(filters.TEXT, chat.conversation_handler.init))

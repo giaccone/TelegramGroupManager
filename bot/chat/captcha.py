@@ -5,8 +5,10 @@ from telegram.error import TelegramError
 from util.common import safe_delete, safe_mention
 from util import scheduler
 from chat.log_digest import queue_event
-from random import randint, sample, shuffle
+from random import randint, sample, shuffle, choice
+import secrets
 from datetime import datetime, timezone
+from html import escape
 import logging
 import asyncio
 
@@ -40,16 +42,57 @@ def extract_status_change(chat_member_update):
     return was_member, is_member
 
 
-def generate_capthca():
-    """generate data for captcha"""
-    
-    x = randint(0, 5)
-    y = randint(0, 5)
-    x_plus_y = x + y
-    answers = sample([k for k in range(11) if k !=x_plus_y], 3) + [x_plus_y]
-    shuffle(answers)
-    
-    return x, y, x_plus_y, answers
+# prefix of the data of the CAPTCHA buttons (the CallbackQueryHandler of the CAPTCHA reacts only to it)
+CALLBACK_PREFIX = "cap:"
+
+NUMBER_WORDS = ["zero", "uno", "due", "tre", "quattro", "cinque"]
+FRUITS = ["🍎", "🍐", "🍋", "🍇", "🍓", "🍌"]
+ANIMALS = {"gatto": "🐱", "cane": "🐶", "pesce": "🐟", "uccello": "🐦",
+           "cavallo": "🐴", "mucca": "🐮", "maiale": "🐷", "rana": "🐸"}
+
+
+def _sum_in_words():
+    x, y = randint(0, 5), randint(0, 5)
+    question = f"Quanto fa {NUMBER_WORDS[x]} più {NUMBER_WORDS[y]}?"
+    answers = sample([k for k in range(11) if k != x + y], 3) + [x + y]
+    return question, [str(a) for a in answers], str(x + y)
+
+
+def _count_fruits():
+    target, other = sample(FRUITS, 2)
+    n, m = randint(2, 6), randint(1, 3)
+    items = [target] * n + [other] * m
+    shuffle(items)
+    question = f"Quante {target} ci sono?\n\n{''.join(items)}"
+    answers = sample([k for k in range(1, 10) if k != n], 3) + [n]
+    return question, [str(a) for a in answers], str(n)
+
+
+def _pick_animal():
+    names = sample(list(ANIMALS), 4)
+    target = names[0]
+    question = f"Premi il pulsante con: {target}"
+    return question, [ANIMALS[name] for name in names], ANIMALS[target]
+
+
+QUESTION_TYPES = [_sum_in_words, _count_fruits, _pick_animal]
+
+
+def generate_captcha():
+    """Generate a CAPTCHA of a random type.
+
+    Returns (question, buttons, answer): 'buttons' is a list of 4 (label, callback_data);
+    the callback data are random codes, so the right button cannot be found by reading them;
+    'answer' is the callback data of the right button.
+    """
+    question, labels, right = choice(QUESTION_TYPES)()
+    shuffle(labels)
+    codes = set()
+    while len(codes) < len(labels):
+        codes.add(CALLBACK_PREFIX + secrets.token_hex(4))
+    buttons = list(zip(labels, codes))
+    answer = next(code for label, code in buttons if label == right)
+    return question, buttons, answer
 
 
 # permissions stored in a ChatMemberRestricted (same names as in ChatPermissions)
@@ -106,7 +149,7 @@ def never_solved_captcha(context, user_id):
 
 
 # seconds to answer the CAPTCHA
-CAPTCHA_TIMEOUT = 600
+CAPTCHA_TIMEOUT = 180
 
 
 def serialize_previous(previous):
@@ -172,7 +215,8 @@ async def func(update, context):
     # was_member, is_member = update.chat_member.difference().get("is_member", (None, None))
     # member_name = update.chat_member.new_chat_member.user.mention_html()
     # welcome text
-    question_text = "Buongiorno {}\n\nPotrai scrivere nel gruppo solo dopo aver risposto alla seguente domanda.\n\n<b>Quanto fa {} + {}?</b>"
+    question_text = ("Buongiorno {}\n\nPotrai scrivere nel gruppo solo dopo aver risposto alla seguente domanda "
+                     "(hai {} minuti).\n\n<b>{}</b>")
     # handle new user
     if not was_member and is_member:
         # restrictions that the user already had (restored after the CAPTCHA)
@@ -185,17 +229,14 @@ async def func(update, context):
 
         member_name = safe_mention(update.chat_member.new_chat_member.user)
 
-        # generate capthca
-        x, y, x_plus_y, answers = generate_capthca()
-
-        reply_markup = InlineKeyboardMarkup([[InlineKeyboardButton(answers[0], callback_data=str(answers[0])),
-                                              InlineKeyboardButton(answers[1], callback_data=str(answers[1]))],
-                                              [InlineKeyboardButton(answers[2], callback_data=str(answers[2])),
-                                               InlineKeyboardButton(answers[3], callback_data=str(answers[3]))]])
+        # generate CAPTCHA
+        question, buttons, answer = generate_captcha()
+        keys = [InlineKeyboardButton(label, callback_data=code) for label, code in buttons]
+        reply_markup = InlineKeyboardMarkup([keys[:2], keys[2:]])
         
         # send CAPTCHA (in main thread if topics are enabled)
         msg = await context.bot.send_message(chat_id=update.chat_member.chat.id,
-                                           text=question_text.format(member_name, x, y),
+                                           text=question_text.format(member_name, CAPTCHA_TIMEOUT // 60, escape(question)),
                                            reply_markup=reply_markup, parse_mode=ParseMode.HTML)
         
         
@@ -204,13 +245,13 @@ async def func(update, context):
         user = update.chat_member.new_chat_member.user
         job = scheduler.schedule(context.job_queue, 'captcha_timeout', CAPTCHA_TIMEOUT,
                                  update.chat_member.chat.id, user.id,
-                                 {'message_id': msg.message_id, 'answer': x_plus_y,
+                                 {'message_id': msg.message_id, 'answer': answer,
                                   'previous': serialize_previous(previous),
                                   'name': user.name, 'chat_title': update.chat_member.chat.title})
 
         # bind the CAPTCHA message to the user
         context.chat_data[msg.message_id] = {'user_id': update.chat_member.new_chat_member.user.id,
-                                             'answer': x_plus_y,
+                                             'answer': answer,
                                              'job': job,
                                              'previous': previous}
         
