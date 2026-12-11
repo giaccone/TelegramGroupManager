@@ -1,4 +1,5 @@
 from util.decorator import restricted
+from util.common import notify_admin_error
 from telegram.constants import ParseMode
 from telegram import ReplyParameters
 from telegram.error import BadRequest
@@ -14,9 +15,14 @@ async def func(update, context):
     'say' send a message in the group through the bot
     usage: /say message of the text
     """
-    # get text
-    msg = update.message.text.replace('/say ','')
-    
+    # get text: everything after the first word (works also with /say@BotName, keeps new lines)
+    parts = update.message.text.split(maxsplit=1)
+    msg = parts[1] if len(parts) > 1 else ''
+    if not msg.strip():
+        await notify_admin_error(update, context, "Uso: /say testo del messaggio")
+        await context.bot.delete_message(chat_id=update.message.chat_id, message_id=update.message.message_id)
+        return
+
     #clean chat
     await context.bot.delete_message(chat_id=update.message.chat_id, message_id=update.message.message_id)
     

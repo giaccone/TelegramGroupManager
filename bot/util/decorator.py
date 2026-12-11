@@ -1,7 +1,7 @@
 from functools import wraps
 from telegram.error import BadRequest
 import logging
-from util.common import is_anonymous_admin
+from util.common import is_anonymous_admin, CHAT_SENDER_ERROR
 
 # get logger
 logger = logging.getLogger(__name__)
@@ -42,18 +42,37 @@ def restricted(func):
 USAGE_MESSAGE_TTL = 10
 
 
+async def _usage_error(update, context, text):
+    """Reply with 'text' and delete both the reply and the command after USAGE_MESSAGE_TTL seconds."""
+    msg = await update.effective_message.reply_text(text=text)
+
+    async def delayed_clean(context, chat_id=msg.chat_id, message_ids=(msg.message_id, update.effective_message.message_id)):
+        for message_id in message_ids:
+            await context.bot.delete_message(chat_id=chat_id, message_id=message_id)
+
+    context.job_queue.run_once(delayed_clean, USAGE_MESSAGE_TTL)
+
+
 # the command must be sent in reply to a message (to be used below @restricted)
 def needs_reply(func):
     @wraps(func)
     async def wrapped(update, context):
         if update.message is None or update.message.reply_to_message is None:
-            msg = await update.effective_message.reply_text(text="Usa questo comando in risposta a un messaggio.")
+            await _usage_error(update, context, "Usa questo comando in risposta a un messaggio.")
+            return None
+        return await func(update, context)
+    return wrapped
 
-            async def delayed_clean(context, chat_id=msg.chat_id, message_ids=(msg.message_id, update.effective_message.message_id)):
-                for message_id in message_ids:
-                    await context.bot.delete_message(chat_id=chat_id, message_id=message_id)
 
-            context.job_queue.run_once(delayed_clean, USAGE_MESSAGE_TTL)
+# the command must be sent in reply to a message written by a user (to be used below @restricted):
+# messages sent on behalf of a group or a channel (anonymous admins, channels) are rejected, because
+# their author is a placeholder account shared by everyone
+def needs_user_reply(func):
+    @wraps(func)
+    @needs_reply
+    async def wrapped(update, context):
+        if update.message.reply_to_message.sender_chat is not None:
+            await _usage_error(update, context, CHAT_SENDER_ERROR)
             return None
         return await func(update, context)
     return wrapped

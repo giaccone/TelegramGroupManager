@@ -1,5 +1,5 @@
 # import modules
-from util.decorator import restricted, needs_reply
+from util.decorator import restricted, needs_user_reply
 from telegram import ChatPermissions
 from telegram.constants import ParseMode
 from html import escape
@@ -10,7 +10,7 @@ logger = logging.getLogger(__name__)
 
 
 @restricted
-@needs_reply
+@needs_user_reply
 async def func(update, context):
     
     
@@ -21,7 +21,7 @@ async def func(update, context):
                                                            can_send_polls=True))
     
     # log message
-    log_message="action: mute - Chat: {}" \
+    log_message="action: unmute - Chat: {}" \
                 " - Chat_id: {}" \
                 " - User_id: {}" \
                 " - Name: {}" \
@@ -33,7 +33,7 @@ async def func(update, context):
                                         update.message.reply_to_message.from_user.username,
                                         update.message.from_user.username)
     
-    # log ban
+    # log unmute
     logger.info(log_message)
     
     # report on chat

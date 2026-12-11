@@ -2,7 +2,7 @@
 import os
 import sqlite3
 import logging
-from util.decorator import restricted, needs_reply
+from util.decorator import restricted, needs_user_reply
 from telegram.error import TelegramError
 from util.common import notify_admin_group, describe_action_failure
 from telegram.constants import ParseMode
@@ -33,7 +33,7 @@ cursor.execute("CREATE TABLE IF NOT EXISTS warning_list ( \
 conn.commit()
 
 @restricted
-@needs_reply
+@needs_user_reply
 async def func(update, context):
     """
     This command is executed sending the command:

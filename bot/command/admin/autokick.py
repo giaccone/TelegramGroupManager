@@ -1,5 +1,5 @@
 # import modules
-from util.decorator import restricted, needs_reply
+from util.decorator import restricted, needs_user_reply
 from telegram.error import TelegramError
 from util.common import notify_admin_group, describe_action_failure
 import asyncio
@@ -10,7 +10,7 @@ logger = logging.getLogger(__name__)
 
 
 @restricted
-@needs_reply
+@needs_user_reply
 async def func(update, context):
     """
     This command is executed sending the command:
@@ -22,17 +22,19 @@ async def func(update, context):
     in the chat to the user providing the 'reason'. After 60 seconds the user is kicked.
     """
     # decode command
-    reason = update.message.text.replace('/autokick ', '').strip()
+    # (context.args also works with /cmd@BotName and keeps the reason empty if missing)
+    reason = " ".join(context.args or []).strip()
     # get username
     name = "@" + update.message.reply_to_message.from_user.username \
         if update.message.reply_to_message.from_user.username is not None \
         else update.message.reply_to_message.from_user.name
 
     # set and send message to the user
-    msg = f"{name}, sarai kickato dal gruppo fra 60 secondi per questo motivo:\n\n{reason}"
+    msg = f"{name}, sarai kickato dal gruppo fra 60 secondi"
+    msg += f" per questo motivo:\n\n{reason}" if reason else "."
     await update.message.reply_text(text=msg)
     # log message
-    log_message="action: ban - Chat: {}" \
+    log_message="action: kick - Chat: {}" \
                 " - Chat_id: {}" \
                 " - User_id: {}" \
                 " - Name: {}" \

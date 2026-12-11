@@ -1,4 +1,4 @@
-from util.decorator import restricted, needs_reply
+from util.decorator import restricted, needs_user_reply
 from telegram import ChatPermissions
 from telegram.constants import ParseMode
 from html import escape
@@ -8,7 +8,7 @@ import logging
 logger = logging.getLogger(__name__)
 
 @restricted
-@needs_reply
+@needs_user_reply
 async def func(update, context):
 
     # mute action

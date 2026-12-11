@@ -4,8 +4,8 @@
 
 | admin command                    | notes                                    |
 |----------------------------------|------------------------------------------|
-| `/autokick reason`               | answering to the user message            |
-| `/autoban reason`                | answering to the user message            |
+| `/autokick reason`               | answering to the user message (reason can be omitted) |
+| `/autoban reason`                | answering to the user message (reason can be omitted) |
 | `/ban reason`                    | answering to the user message (reason can be omitted)            |
 | `/ban user_id reason`            | standalone message (reason can be omitted)                       |
 | `/ban username reason`           | standalone message (reason can be omitted)                       |
@@ -59,6 +59,9 @@ the last 10 rotated files are kept.
 [3] anonymous admins ("Remain anonymous" enabled): all the admin commands work, except
 `/log` and `/warnlist`, which send a private file and need a visible admin. Messages
 sent on behalf of the group or of a channel are not limited by slow mode.
+
+[4] commands answering to a message (all except `/pin` and `/say`) are refused when the message
+was sent on behalf of a group or a channel: its author is a placeholder account, not a user.
 
 
 ## user commands

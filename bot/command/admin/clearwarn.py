@@ -1,7 +1,7 @@
 import os
 import sqlite3
 import logging
-from util.decorator import restricted, needs_reply
+from util.decorator import restricted, needs_user_reply
 from telegram.constants import ParseMode
 from util.database_functions import isin, remove_user
 from telegram import ReplyParameters
@@ -28,7 +28,7 @@ cursor.execute("CREATE TABLE IF NOT EXISTS warning_list ( \
 conn.commit()
 
 @restricted
-@needs_reply
+@needs_user_reply
 async def func(update, context):
     """
     This command is executed sending the command:
@@ -62,7 +62,7 @@ async def func(update, context):
                                                                         allow_sending_without_reply=True))
 
         # log message
-        log_message="action: unwarn - Chat: {}" \
+        log_message="action: clearwarn - Chat: {}" \
                     " - Chat_id: {}" \
                     " - User_id: {}" \
                     " - Name: {}" \

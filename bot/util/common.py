@@ -32,6 +32,11 @@ def is_anonymous_admin(update):
             and message.sender_chat is not None and message.sender_chat.id == chat.id)
 
 
+# message for admin commands used in reply to a message sent on behalf of a group or a channel
+CHAT_SENDER_ERROR = ("Il messaggio è stato inviato a nome di un gruppo o di un canale: "
+                     "questo comando vale solo per gli utenti.")
+
+
 class TargetNotFound(Exception):
     """Raised when the target of an admin command cannot be identified safely."""
 
@@ -60,6 +65,9 @@ async def resolve_target(update, context, default_reason=None):
 
     # 1) reply to a message
     if message.reply_to_message is not None:
+        # the author is a placeholder account (anonymous admin, channel), not a real user
+        if message.reply_to_message.sender_chat is not None:
+            raise TargetNotFound(CHAT_SENDER_ERROR)
         reason = " ".join(args) or default_reason
         return message.reply_to_message.from_user, reason
 
