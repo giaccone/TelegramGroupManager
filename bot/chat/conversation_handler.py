@@ -54,6 +54,19 @@ async def market_words(update, context):
 # seconds after which the cached list of admins of a chat is refreshed
 ADMINS_REFRESH = 600
 
+# seconds between two '@admin' reports of the same user in the same chat
+ADMIN_TAG_COOLDOWN = 600
+
+
+async def get_admins(update, context):
+    """Return the ids of the (human) admins of the chat, cached for ADMINS_REFRESH seconds."""
+    now = time.monotonic()
+    if ('admins' not in context.chat_data) or (now - context.chat_data.get('admins_time', 0) > ADMINS_REFRESH):
+        all_admins = await context.bot.get_chat_administrators(update.effective_chat.id)
+        context.chat_data['admins'] = [ele.user.id for ele in all_admins if (ele.user.is_bot is False)]
+        context.chat_data['admins_time'] = now
+    return context.chat_data['admins']
+
 
 # slow mode
 async def slowmode_check(update, context):
@@ -88,12 +101,7 @@ async def slowmode_check(update, context):
             return
 
         # get list of admin (refreshed every ADMINS_REFRESH seconds)
-        now = time.monotonic()
-        if ('admins' not in context.chat_data) or (now - context.chat_data.get('admins_time', 0) > ADMINS_REFRESH):
-            all_admins = await context.bot.get_chat_administrators(update.effective_chat.id)
-            admins = [ele.user.id for ele in all_admins if (ele.user.is_bot is False)]
-            context.chat_data['admins'] = admins
-            context.chat_data['admins_time'] = now
+        await get_admins(update, context)
 
         # counters of consecutive messages are kept per chat (user_data is shared among all groups)
         state = context.user_data.setdefault('slowmode', {}).setdefault(update.message.chat_id, {})
@@ -166,6 +174,25 @@ async def admin_tag(update, context):
     # restrict to real messages (not None) and groups (chat_id < 1)
     if (update.message is not None) and (update.message.chat_id < 1):
         if "@admin" in update.message.text.lower():
+            user = update.message.from_user
+            chat = update.message.chat
+
+            # at most one report every ADMIN_TAG_COOLDOWN seconds for the same user in the same chat
+            # (admins are not limited, e.g. to test the function)
+            now = time.monotonic()
+            last_reports = context.chat_data.setdefault('admin_tag_last', {})
+            last = last_reports.get(user.id)
+            if last is not None and now - last < ADMIN_TAG_COOLDOWN and user.id not in await get_admins(update, context):
+                logger.info("ADMIN TAG ignored (cooldown). id: %s - name: %s - chat: %s - chat id: %s - link: %s",
+                            user.id, user.name, chat.title, chat.id, update.message.link)
+                await update.message.reply_text(text="Gli admin sono già stati avvisati.")
+                return
+            last_reports[user.id] = now
+
+            # log the report
+            logger.info("ADMIN TAG. id: %s - name: %s - chat: %s - chat id: %s - link: %s",
+                        user.id, user.name, chat.title, chat.id, update.message.link)
+
             # message for user
             msg = "Grazie della segnalazione, ho avvisato gli admin del gruppo."
             await update.message.reply_text(text=msg)
