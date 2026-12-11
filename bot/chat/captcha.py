@@ -1,10 +1,13 @@
 from telegram.constants import ParseMode
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 import config
-from telegram import ChatMember, ChatPermissions
+from telegram import ChatMember, ChatMemberRestricted, ChatPermissions
+from telegram.error import TelegramError
+from telegram.helpers import mention_html
+from util.common import safe_delete
 from random import randint, sample, shuffle
+from datetime import datetime, timezone
 import logging
-import uuid
 import asyncio
 
 # setup logger
@@ -49,6 +52,42 @@ def generate_capthca():
     return x, y, x_plus_y, answers
 
 
+# permissions stored in a ChatMemberRestricted (same names as in ChatPermissions)
+PERMISSION_FIELDS = ["can_send_messages", "can_send_audios", "can_send_documents", "can_send_photos",
+                     "can_send_videos", "can_send_video_notes", "can_send_voice_notes", "can_send_polls",
+                     "can_send_other_messages", "can_add_web_page_previews", "can_change_info",
+                     "can_invite_users", "can_pin_messages", "can_manage_topics"]
+
+# restrictions ending within this time are considered expired
+# (Telegram reads an 'until_date' less than 30 seconds away as "forever")
+MIN_RESTRICTION_LEFT = 60
+
+
+def previous_restrictions(member, now=None):
+    """Return the restrictions that a joining member already has, or None.
+
+    Telegram keeps the restrictions of a user who leaves and joins again: they
+    must be restored after the CAPTCHA, otherwise leaving and rejoining would
+    remove a mute.
+
+    Returns None or a dict {'permissions': ChatPermissions, 'until_date': datetime or None}
+    """
+    if not isinstance(member, ChatMemberRestricted):
+        return None
+    until_date = member.until_date
+    if until_date is not None:
+        now = now or datetime.now(timezone.utc)
+        if (until_date - now).total_seconds() < MIN_RESTRICTION_LEFT:
+            return None  # restriction (almost) expired
+    permissions = ChatPermissions(**{f: getattr(member, f, False) for f in PERMISSION_FIELDS})
+    return {'permissions': permissions, 'until_date': until_date}
+
+
+def safe_mention(user):
+    """HTML mention that works also for users with an empty name."""
+    return mention_html(user.id, user.full_name or str(user.id))
+
+
 # welcome message
 async def func(update, context):
     """Welcome new users in chats and announces when someone leaves"""
@@ -59,8 +98,7 @@ async def func(update, context):
 
     # detect change (user enters or exits the chat)
     was_member, is_member = result
-    member_name = update.chat_member.new_chat_member.user.mention_html()
-    
+
     # # detect change (user enters or exits the chat)
     # was_member, is_member = update.chat_member.difference().get("is_member", (None, None))
     # member_name = update.chat_member.new_chat_member.user.mention_html()
@@ -68,18 +106,23 @@ async def func(update, context):
     question_text = "Buongiorno {}\n\nPotrai scrivere nel gruppo solo dopo aver risposto alla seguente domanda.\n\n<b>Quanto fa {} + {}?</b>"
     # handle new user
     if not was_member and is_member:
-        # mute new member
+        # restrictions that the user already had (restored after the CAPTCHA)
+        previous = previous_restrictions(update.chat_member.new_chat_member)
+
+        # mute new member (first of all: if something fails later, the user stays muted)
         await context.bot.restrict_chat_member(update.chat_member.chat.id,
                                                update.chat_member.new_chat_member.user.id,
                                                ChatPermissions(can_send_messages=False))
 
+        member_name = safe_mention(update.chat_member.new_chat_member.user)
+
         # generate capthca
         x, y, x_plus_y, answers = generate_capthca()
 
-        reply_markup = InlineKeyboardMarkup([[InlineKeyboardButton(answers[0], callback_data=answers[0]),
-                                              InlineKeyboardButton(answers[1], callback_data=answers[1])],
-                                              [InlineKeyboardButton(answers[2], callback_data=answers[2]),
-                                               InlineKeyboardButton(answers[3], callback_data=answers[3])]])
+        reply_markup = InlineKeyboardMarkup([[InlineKeyboardButton(answers[0], callback_data=str(answers[0])),
+                                              InlineKeyboardButton(answers[1], callback_data=str(answers[1]))],
+                                              [InlineKeyboardButton(answers[2], callback_data=str(answers[2])),
+                                               InlineKeyboardButton(answers[3], callback_data=str(answers[3]))]])
         
         # send CAPTCHA (in main thread if topics are enabled)
         msg = await context.bot.send_message(chat_id=update.chat_member.chat.id,
@@ -89,15 +132,21 @@ async def func(update, context):
         
         # set delayed kick for users that do not respond to the captcha after a given delay
         async def delayed_ban(context, update=update, msg=msg):
-            # kick
-            await context.bot.ban_chat_member(chat_id=update.chat_member.chat.id,
-                                              user_id=update.chat_member.new_chat_member.user.id)
-            await asyncio.sleep(2)
-            await context.bot.unban_chat_member(chat_id=update.chat_member.chat.id,
-                                                user_id=update.chat_member.new_chat_member.user.id)
+            # forget the CAPTCHA
+            context.chat_data.pop(msg.message_id, None)
+            # kick (errors are logged, the chat is cleaned anyway)
+            try:
+                await context.bot.ban_chat_member(chat_id=update.chat_member.chat.id,
+                                                  user_id=update.chat_member.new_chat_member.user.id)
+                await asyncio.sleep(2)
+                await context.bot.unban_chat_member(chat_id=update.chat_member.chat.id,
+                                                    user_id=update.chat_member.new_chat_member.user.id,
+                                                    only_if_banned=True)
+            except TelegramError as err:
+                logger.warning("CAPTCHA timeout kick failed - user id: %s - chat id: %s - error: %s",
+                               update.chat_member.new_chat_member.user.id, update.chat_member.chat.id, err)
             # clean chat
-            await context.bot.delete_message(chat_id=update.chat_member.chat.id,
-                                            message_id=msg.message_id)
+            await safe_delete(context.bot, update.chat_member.chat.id, msg.message_id)
             # log CAPTCHA sent
             logger.info("action: kick. id: %s - name: %s - chat: %s - chat id: %s - reason: CAPTCHA timeout",
                         update.chat_member.new_chat_member.user.id,
@@ -106,16 +155,14 @@ async def func(update, context):
                         update.chat_member.chat.id)
 
         seconds = 600  # 10 minutes
-        job = context.job_queue.run_once(delayed_ban, seconds)
-        
-        # generate a random key
-        key = str(uuid.uuid4())
-        # bind InlineKeyboard to user by means of chat_data and user_data
-        context.chat_data[msg.message_id] = dict()
-        context.chat_data[msg.message_id]['question_key'] = key
-        context.chat_data[msg.message_id]['answer'] = x_plus_y
-        context.chat_data[msg.message_id]['job'] = job
-        context.user_data[update.chat_member.new_chat_member.user.id] = key
+        # (chat_id is needed to access chat_data inside the job)
+        job = context.job_queue.run_once(delayed_ban, seconds, chat_id=update.chat_member.chat.id)
+
+        # bind the CAPTCHA message to the user
+        context.chat_data[msg.message_id] = {'user_id': update.chat_member.new_chat_member.user.id,
+                                             'answer': x_plus_y,
+                                             'job': job,
+                                             'previous': previous}
         
         # log CAPTCHA sent
         logger.info("CAPTCHA sent. id: %s - name: %s - chat: %s - chat id: %s",

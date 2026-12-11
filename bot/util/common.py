@@ -138,3 +138,18 @@ def describe_action_failure(action, chat_title, user_id, first_name, username, e
             f" * gruppo: {escape(str(chat_title))}\n"
             f" * utente: {escape(who)} (id <code>{user_id}</code>)\n"
             f" * motivo: {escape(explain_telegram_error(err))}")
+
+
+async def safe_delete(bot, chat_id, message_id):
+    """Delete a message, ignoring the error raised when it does not exist anymore.
+
+    Returns True if the message was deleted, False if it was already gone.
+    """
+    try:
+        await bot.delete_message(chat_id=chat_id, message_id=message_id)
+    except BadRequest as err:
+        if "message to delete not found" in str(err).lower():
+            logger.debug("message %s in chat %s already deleted", message_id, chat_id)
+            return False
+        raise
+    return True

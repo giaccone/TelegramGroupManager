@@ -5,6 +5,8 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 import config
 from telegram.constants import ParseMode
 from config import url_rules
+from util.common import safe_delete
+from chat.captcha import safe_mention
 
 # setup logger
 logger = logging.getLogger(__name__)
@@ -15,29 +17,51 @@ async def func(update, context):
     # get query
     query = update.callback_query
 
+    # get the CAPTCHA bound to this message (missing: expired, already answered or bot restarted)
+    captcha = context.chat_data.get(query.message.message_id)
+    if captcha is None:
+        await query.answer(text="Captcha scaduto.", show_alert=True)
+        return
+
     # check if the user is answering to his own question
-    if context.user_data[query.from_user.id] == context.chat_data[query.message.message_id]['question_key']:
-        # if answer is correct send welcome message
-        if int(query.data) == context.chat_data[query.message.message_id]['answer']:
-            # calcel timeout ban
-            job = context.chat_data[query.message.message_id]['job']
+    if query.from_user.id == captcha['user_id']:
+        # answer the query (removes the loading icon on the button) and forget the CAPTCHA
+        await query.answer()
+        del context.chat_data[query.message.message_id]
+
+        # calcel timeout ban (unless it has already run)
+        job = captcha['job']
+        if not job.removed:
             job.schedule_removal()
 
+        # if answer is correct send welcome message
+        if query.data == str(captcha['answer']):
             # delete captcha
-            await context.bot.delete_message(query.message.chat_id, query.message.message_id)
-            
-            # unmute member
-            await context.bot.restrict_chat_member(query.message.chat.id,
-                                                   query.from_user.id,
-                                                   ChatPermissions(can_send_messages=True,
-                                                                   can_send_other_messages=True,
-                                                                   can_add_web_page_previews=True,
-                                                                   can_send_polls=True))
+            await safe_delete(context.bot, query.message.chat_id, query.message.message_id)
+
+            # unmute member: restore the restrictions he already had or apply the group default permissions
+            previous = captcha['previous']
+            if previous is not None:
+                await context.bot.restrict_chat_member(query.message.chat.id,
+                                                       query.from_user.id,
+                                                       previous['permissions'],
+                                                       until_date=previous['until_date'],
+                                                       use_independent_chat_permissions=True)
+            else:
+                chat = await context.bot.get_chat(query.message.chat.id)
+                permissions = chat.permissions or ChatPermissions(can_send_messages=True,
+                                                                  can_send_other_messages=True,
+                                                                  can_add_web_page_previews=True,
+                                                                  can_send_polls=True)
+                await context.bot.restrict_chat_member(query.message.chat.id,
+                                                       query.from_user.id,
+                                                       permissions,
+                                                       use_independent_chat_permissions=True)
             
             # welcome message
             welcome_text = "Benvenuto {} in <b>{}</b>!\n\nTi preghiamo di rispettare le regole per non ricevere sanzioni e ti invitiamo anche a visitare gli altri gruppi del nostro network!"
             welcome_inactive = "Benvenuto {}!\nQuesto gruppo è stato disattivato. Questi sono i nostri gruppi attivi.\n Se stai cercando il mercatino. Adesso è integrato nel gruppo Google Pixel Italia (link qui sotto)."
-            member_name = query.from_user.mention_html()
+            member_name = safe_mention(query.from_user)
 
             if query.message.chat.id == config.group['pixel']['id']:
                 
@@ -105,8 +129,7 @@ async def func(update, context):
                 
                 async def delayed_delete(context, chat_id=query.message.chat.id, msg=msg):
                     # clean chat
-                    await context.bot.delete_message(chat_id=chat_id,
-                                                    message_id=msg.message_id)
+                    await safe_delete(context.bot, chat_id, msg.message_id)
                 
                 # delet welcome message after a given time to preserve privacy (hopefully limiting spam)
                 job = context.job_queue.run_once(delayed_delete, config.delete_after*3600)
@@ -128,18 +151,16 @@ async def func(update, context):
         
         # if answer is wrong kick user
         else:
-            # calcel timeout ban
-            job = context.chat_data[query.message.message_id]['job']
-            job.schedule_removal()
             # delet captcha
-            await context.bot.delete_message(query.message.chat_id, query.message.message_id)
+            await safe_delete(context.bot, query.message.chat_id, query.message.message_id)
 
             # kick
             await context.bot.ban_chat_member(query.message.chat.id,
                                               query.from_user.id)
             await asyncio.sleep(2)
             await context.bot.unban_chat_member(query.message.chat.id,
-                                                query.from_user.id)
+                                                query.from_user.id,
+                                                only_if_banned=True)
             
             # log message
             log_message="action: kick - Chat: {}" \
@@ -155,4 +176,6 @@ async def func(update, context):
             # log kink
             logger.info(log_message)
 
-        
+    # someone else pressed the button
+    else:
+        await query.answer(text="Questo captcha non è per te.", show_alert=True)

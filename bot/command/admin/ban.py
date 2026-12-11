@@ -1,5 +1,5 @@
 from util.decorator import restricted
-from util.common import resolve_target, notify_admin_error, TargetNotFound, explain_telegram_error
+from util.common import resolve_target, notify_admin_error, TargetNotFound, explain_telegram_error, safe_delete
 from telegram.error import TelegramError
 import logging
 from telegram.constants import ParseMode
@@ -72,8 +72,7 @@ async def func(update, context):
 
     # set delayed action
     async def delayed_clean(context, update=update, msg=msg):
-        await context.bot.delete_message(chat_id=update.message.chat.id,
-                                         message_id=msg.message_id)
+        await safe_delete(context.bot, update.message.chat.id, msg.message_id)
         
     
     # schedule action
