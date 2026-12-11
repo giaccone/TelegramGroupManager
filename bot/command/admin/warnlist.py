@@ -5,7 +5,7 @@ import sqlite3
 import logging
 from telegram.error import Forbidden
 from util.decorator import restricted
-from util.common import notify_admin_error
+from util.common import notify_admin_error, is_anonymous_admin, ANONYMOUS_ERROR
 
 # setup logger
 logger = logging.getLogger(__name__)
@@ -49,6 +49,13 @@ async def func(update, context):
     path = os.path.dirname(os.path.abspath(__file__))
     path = path[:path.index("/command")]
     database = path + '/warning-database.db'
+
+
+    # an anonymous admin cannot receive private messages (the sender is the group itself)
+    if is_anonymous_admin(update):
+        await notify_admin_error(update, context, ANONYMOUS_ERROR)
+        await context.bot.delete_message(update.message.chat_id, update.message.message_id)
+        return
 
     # decode command
     args = context.args or []

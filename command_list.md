@@ -21,14 +21,14 @@
 | `/warn reason`                   | answering to the user message (reason can be omitted)            |
 | `/unwarn`                        | answering to the user message            |
 | `/clearwarn`                     | answering to the user message            |
-| `/warnlist`                      | users with warnings in this group (file sent in private chat) |
+| `/warnlist`                      | users with warnings in this group (file sent in private chat) [3] |
 | `/warnlist -all`                 | users with warnings in all the groups (file sent in private chat) |
 | `/mute`                          | answering to the user message            |
 | `/unmute`                        | answering to the user message            |
 | `/pin`                           | answering to the message to be pinned    |
 | `/slow flag n_mex seconds`       | read footnote [1]                        |
 | `/say message`                   | standalone message or answering to a message                        |
-| `/log`                           | current log file (file sent in private chat) |
+| `/log`                           | current log file (file sent in private chat) [3] |
 | `/log -err`                      | only warnings and errors of the current log file (private chat) |
 | `/log -all`                      | all log files, current and rotated, in a .zip file (private chat) |
 
@@ -54,6 +54,11 @@
 
 [2] log files: `Nika.log` is rotated when it reaches 2 MB (`Nika.log.1`, `Nika.log.2`, ...);
 the last 10 rotated files are kept.
+
+
+[3] anonymous admins ("Remain anonymous" enabled): all the admin commands work, except
+`/log` and `/warnlist`, which send a private file and need a visible admin. Messages
+sent on behalf of the group or of a channel are not limited by slow mode.
 
 
 ## user commands

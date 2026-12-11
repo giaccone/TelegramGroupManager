@@ -1,6 +1,7 @@
 from functools import wraps
 from telegram.error import BadRequest
 import logging
+from util.common import is_anonymous_admin
 
 # get logger
 logger = logging.getLogger(__name__)
@@ -12,6 +13,12 @@ def restricted(func):
     async def wrapped(update, context):
         # get user id
         user_id = update.effective_user.id
+        # anonymous admins write on behalf of the group: only admins can do it
+        if is_anonymous_admin(update):
+            logger.info("ANONYMOUS ADMIN command. chat_id: %s - chat_title: %s - signature: %s",
+                        update.effective_chat.id, update.effective_chat.title,
+                        update.effective_message.author_signature)
+            return await func(update, context)
         # get admin list
         try:
             admin_list = await context.bot.get_chat_administrators(update.effective_chat.id)

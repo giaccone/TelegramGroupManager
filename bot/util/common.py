@@ -14,6 +14,24 @@ logger = logging.getLogger(__name__)
 ERROR_MESSAGE_TTL = 10
 
 
+# message for anonymous admins using a command that sends a private file
+ANONYMOUS_ERROR = ("Comando non disponibile in modalità anonima: non posso inviarti il file in privato. "
+                   "Disattiva \"Resta anonimo\" e riprova.")
+
+
+def is_anonymous_admin(update):
+    """True if the message was sent by an admin with "Remain anonymous" enabled.
+
+    Telegram shows these messages as sent by the group itself: 'sender_chat' is the group
+    and 'from_user' is the placeholder account GroupAnonymousBot. Only admins can post on
+    behalf of the group, so this is a reliable check.
+    """
+    message = update.effective_message
+    chat = update.effective_chat
+    return (message is not None and chat is not None
+            and message.sender_chat is not None and message.sender_chat.id == chat.id)
+
+
 class TargetNotFound(Exception):
     """Raised when the target of an admin command cannot be identified safely."""
 

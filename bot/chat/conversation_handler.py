@@ -5,7 +5,7 @@ from telegram import ChatPermissions
 from telegram.error import Forbidden
 from configparser import ConfigParser
 from config import allowed_group, group
-from util.common import safe_mention
+from util.common import safe_mention, is_anonymous_admin
 import logging
 from telegram import ReplyParameters
 
@@ -100,6 +100,11 @@ async def slowmode_check(update, context):
         if not active:
             return
 
+        # messages sent on behalf of a chat (anonymous admins, channels) are not limited:
+        # 'from_user' is a placeholder account shared by everyone and cannot be restricted
+        if update.message.sender_chat is not None:
+            return
+
         # get list of admin (refreshed every ADMINS_REFRESH seconds)
         await get_admins(update, context)
 
@@ -179,15 +184,19 @@ async def admin_tag(update, context):
 
             # at most one report every ADMIN_TAG_COOLDOWN seconds for the same user in the same chat
             # (admins are not limited, e.g. to test the function)
+            # (anonymous admins are admins; other messages sent on behalf of a channel share the same
+            #  placeholder user, so the channel id is used as key)
             now = time.monotonic()
             last_reports = context.chat_data.setdefault('admin_tag_last', {})
-            last = last_reports.get(user.id)
-            if last is not None and now - last < ADMIN_TAG_COOLDOWN and user.id not in await get_admins(update, context):
+            key = update.message.sender_chat.id if update.message.sender_chat is not None else user.id
+            last = last_reports.get(key)
+            if (last is not None and now - last < ADMIN_TAG_COOLDOWN
+                    and not is_anonymous_admin(update) and user.id not in await get_admins(update, context)):
                 logger.info("ADMIN TAG ignored (cooldown). id: %s - name: %s - chat: %s - chat id: %s - link: %s",
                             user.id, user.name, chat.title, chat.id, update.message.link)
                 await update.message.reply_text(text="Gli admin sono già stati avvisati.")
                 return
-            last_reports[user.id] = now
+            last_reports[key] = now
 
             # log the report
             logger.info("ADMIN TAG. id: %s - name: %s - chat: %s - chat id: %s - link: %s",

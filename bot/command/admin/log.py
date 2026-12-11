@@ -4,7 +4,7 @@ import re
 import zipfile
 from telegram.error import Forbidden
 from util.decorator import restricted
-from util.common import notify_admin_error
+from util.common import notify_admin_error, is_anonymous_admin, ANONYMOUS_ERROR
 
 LOG_NAME = 'Nika.log'
 USAGE = ("Uso: /log (log corrente), /log -err (solo warning ed errori), "
@@ -62,6 +62,13 @@ async def func(update, context):
     # get absolute path of the bot
     path = os.path.dirname(os.path.abspath(__file__))
     path = path[:path.index("/command")]
+
+
+    # an anonymous admin cannot receive private messages (the sender is the group itself)
+    if is_anonymous_admin(update):
+        await notify_admin_error(update, context, ANONYMOUS_ERROR)
+        await context.bot.delete_message(update.message.chat_id, update.message.message_id)
+        return
 
     args = context.args or []
     option = args[0] if len(args) == 1 else ''
