@@ -46,6 +46,13 @@ def main():
     # global error handler (log + notice in the log group)
     application.add_error_handler(error_handler.handler)
 
+    # trial period of the new users: suspicious messages are deleted before any other handler
+    # (messages and edited messages of the groups)
+    application.add_handler(MessageHandler(filters.ChatType.GROUPS & ~filters.StatusUpdate.ALL,
+                                           chat.probation.check), group=-2)
+    # forget the expired trial periods (once a day)
+    application.job_queue.run_repeating(chat.probation.purge, interval=24*3600, first=120)
+
     # Record the users seen in the groups (separate handler group: it runs before the others
     # and never prevents them from running)
     application.add_handler(TypeHandler(Update, chat.track_users.func), group=-1)
@@ -68,6 +75,10 @@ def main():
     # query reaction for inline buttons
     application.add_handler(CallbackQueryHandler(chat.catch_query.func,
                                                  pattern=f"^{chat.captcha.CALLBACK_PREFIX}"))
+
+    # decisions of the admins on the suspicious messages of new users
+    application.add_handler(CallbackQueryHandler(chat.probation.decide,
+                                                 pattern=f"^{chat.probation.CALLBACK_PREFIX}"))
 
     # check message text and react accordingly
     application.add_handler(MessageHandler(filters.TEXT, chat.conversation_handler.init))

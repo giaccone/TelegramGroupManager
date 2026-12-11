@@ -9,6 +9,7 @@ from html import escape
 from util.common import safe_delete, safe_mention
 from chat.captcha import mark_captcha_kick
 from chat.log_digest import queue_event
+from chat import probation
 from util import scheduler
 import util.delayed_actions  # registers the delayed actions
 
@@ -60,6 +61,9 @@ async def func(update, context):
                                                        permissions,
                                                        use_independent_chat_permissions=True)
             
+            # trial period: for a while, links, forwards and mass mentions are checked (see chat/probation.py)
+            probation.start(query.message.chat.id, query.from_user.id)
+
             # welcome message
             welcome_text = "Benvenuto {} in <b>{}</b>!\n\nTi preghiamo di rispettare le regole per non ricevere sanzioni e ti invitiamo anche a visitare gli altri gruppi del nostro network!"
             welcome_inactive = "Benvenuto {}!\nQuesto gruppo è stato disattivato. Questi sono i nostri gruppi attivi.\n Se stai cercando il mercatino. Adesso è integrato nel gruppo Google Pixel Italia (link qui sotto)."
