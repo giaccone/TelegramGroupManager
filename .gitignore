@@ -5,3 +5,4 @@ __pycache__
 *.ini
 warning_list.txt
 warning-database.db
+config_real.py
