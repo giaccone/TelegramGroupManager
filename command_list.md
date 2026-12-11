@@ -21,7 +21,8 @@
 | `/warn reason`                   | answering to the user message (reason can be omitted)            |
 | `/unwarn`                        | answering to the user message            |
 | `/clearwarn`                     | answering to the user message            |
-| `/warnlist`                      |                                          |
+| `/warnlist`                      | users with warnings in this group (file sent in private chat) |
+| `/warnlist -all`                 | users with warnings in all the groups (file sent in private chat) |
 | `/mute`                          | answering to the user message            |
 | `/unmute`                        | answering to the user message            |
 | `/pin`                           | answering to the message to be pinned    |
