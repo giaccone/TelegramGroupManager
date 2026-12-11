@@ -1,5 +1,6 @@
 import logging
 from html import escape
+from telegram.helpers import mention_html
 from telegram import MessageEntity
 from telegram.constants import ParseMode
 from telegram.error import BadRequest, Forbidden, TelegramError
@@ -153,3 +154,8 @@ async def safe_delete(bot, chat_id, message_id):
             return False
         raise
     return True
+
+
+def safe_mention(user):
+    """HTML mention that works also for users with an empty name (the name is escaped)."""
+    return mention_html(user.id, user.full_name or str(user.id))

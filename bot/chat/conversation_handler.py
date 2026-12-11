@@ -5,6 +5,7 @@ from telegram import ChatPermissions
 from telegram.error import Forbidden
 from configparser import ConfigParser
 from config import allowed_group, group
+from util.common import safe_mention
 import logging
 from telegram import ReplyParameters
 
@@ -40,12 +41,12 @@ async def market_words(update, context):
         for w in words:
             text_message = "-" + str(update.message.text).lower().replace("\n", " ").replace(" ", "-").replace("?", "") + "-"
             if w in text_message:
-                await update.message.reply_text(text='Ciao <a href="tg://user?id={}\">{}</a>!\n'
+                await update.message.reply_text(text='Ciao {}!\n'
                                                      '<b>Sembra che tu stia cercando o vendendo qualcosa</b> all\'interno del gruppo.\n'
                                                      'Per questo abbiamo un topic dedicato '
                                                      "all'interno del gruppo @googlepixelit .\n\n"
                                                      'Per postare un annucio abbiamo un bot dedicato: @aospitaliashopbot\n\n'
-                                                     'N.B. e comunque eventuali trattative vanno gestite in privato!'.format(update.message.from_user.id, update.message.from_user.first_name),
+                                                     'N.B. e comunque eventuali trattative vanno gestite in privato!'.format(safe_mention(update.message.from_user)),
                                                 reply_parameters=ReplyParameters(message_id=update.message.message_id,
                                                                                  allow_sending_without_reply=True), parse_mode=ParseMode.HTML,
                                                 disable_web_page_preview=True)

@@ -2,8 +2,7 @@ from telegram.constants import ParseMode
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 from telegram import ChatMember, ChatMemberRestricted, ChatPermissions
 from telegram.error import TelegramError
-from telegram.helpers import mention_html
-from util.common import safe_delete
+from util.common import safe_delete, safe_mention
 from chat.log_digest import queue_event
 from random import randint, sample, shuffle
 from datetime import datetime, timezone
@@ -81,11 +80,6 @@ def previous_restrictions(member, now=None):
             return None  # restriction (almost) expired
     permissions = ChatPermissions(**{f: getattr(member, f, False) for f in PERMISSION_FIELDS})
     return {'permissions': permissions, 'until_date': until_date}
-
-
-def safe_mention(user):
-    """HTML mention that works also for users with an empty name."""
-    return mention_html(user.id, user.full_name or str(user.id))
 
 
 def mark_captcha_kick(context, user_id):

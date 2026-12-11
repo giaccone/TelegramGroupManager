@@ -1,6 +1,7 @@
 from util.decorator import restricted, needs_reply
 from telegram import ChatPermissions
 from telegram.constants import ParseMode
+from html import escape
 import logging
 
 # setup logger
@@ -33,7 +34,7 @@ async def func(update, context):
     await update.message.reply_text(text="<b>Mute process</b>\n\nUser_id: <code>{}</code>"
                                     "\nName: {}\nUsername: @{}"
                                     "\n\nSuccesfully muted".format(update.message.reply_to_message.from_user.id,
-                                                                   update.message.reply_to_message.from_user.first_name,
+                                                                   escape(str(update.message.reply_to_message.from_user.first_name)),
                                                                    update.message.reply_to_message.from_user.username),
                                                                    parse_mode=ParseMode.HTML)
     # clean chat

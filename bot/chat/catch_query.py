@@ -5,8 +5,9 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 import config
 from telegram.constants import ParseMode
 from config import url_rules
-from util.common import safe_delete
-from chat.captcha import safe_mention, mark_captcha_kick
+from html import escape
+from util.common import safe_delete, safe_mention
+from chat.captcha import mark_captcha_kick
 from chat.log_digest import queue_event
 
 # setup logger
@@ -73,7 +74,7 @@ async def func(update, context):
                 reply_markup = InlineKeyboardMarkup(keyboard)
 
                 msg = await context.bot.send_message(chat_id=config.group['pixel']['id'],
-                                                     text=welcome_text.format(member_name, query.message.chat.title),
+                                                     text=welcome_text.format(member_name, escape(str(query.message.chat.title))),
                                                      reply_markup=reply_markup, parse_mode=ParseMode.HTML)
             
             elif query.message.chat.id == config.group['macos']['id']:
@@ -85,7 +86,7 @@ async def func(update, context):
                 reply_markup = InlineKeyboardMarkup(keyboard)
 
                 msg = await context.bot.send_message(chat_id=config.group['macos']['id'],
-                                                     text=welcome_text.format(member_name, query.message.chat.title),
+                                                     text=welcome_text.format(member_name, escape(str(query.message.chat.title))),
                                                      reply_markup=reply_markup, parse_mode=ParseMode.HTML)
             
             elif query.message.chat.id == config.group['foss']['id']:
@@ -97,7 +98,7 @@ async def func(update, context):
                 reply_markup = InlineKeyboardMarkup(keyboard)
 
                 msg = await context.bot.send_message(chat_id=config.group['foss']['id'],
-                                                     text=welcome_text.format(member_name, query.message.chat.title),
+                                                     text=welcome_text.format(member_name, escape(str(query.message.chat.title))),
                                                      reply_markup=reply_markup, parse_mode=ParseMode.HTML)
             
             elif (query.message.chat.id == config.group['modding']['id']) or (query.message.chat.id == config.group['watch']['id']):
@@ -122,7 +123,7 @@ async def func(update, context):
                 reply_markup = InlineKeyboardMarkup(keyboard)
 
                 msg = await context.bot.send_message(chat_id=query.message.chat.id,
-                                            text=welcome_text.format(member_name, query.message.chat.title),
+                                            text=welcome_text.format(member_name, escape(str(query.message.chat.title))),
                                             reply_markup=reply_markup, parse_mode=ParseMode.HTML)
 
             # check if the group uses privacy mode

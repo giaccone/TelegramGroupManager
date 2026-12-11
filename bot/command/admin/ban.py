@@ -3,6 +3,7 @@ from util.common import resolve_target, notify_admin_error, TargetNotFound, expl
 from telegram.error import TelegramError
 import logging
 from telegram.constants import ParseMode
+from html import escape
 
 # setup logger
 logger = logging.getLogger(__name__)
@@ -60,9 +61,9 @@ async def func(update, context):
                            " - Name: {}" \
                            " - Username: @{}" \
                            " - ban reason: {}".format(user_id,
-                                                     first_name,
+                                                     escape(str(first_name)),
                                                      username,
-                                                     text)
+                                                     escape(str(text)))
                             
     msg = await context.bot.send_message(chat_id=update.message.chat_id,
                                          text=notification_message,

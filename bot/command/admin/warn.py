@@ -6,6 +6,8 @@ from util.decorator import restricted, needs_reply
 from telegram.error import TelegramError
 from util.common import notify_admin_group, describe_action_failure
 from telegram.constants import ParseMode
+from html import escape
+from util.common import safe_mention
 from util.database_functions import isin, add_user, update_user
 from telegram import ReplyParameters
 
@@ -64,9 +66,9 @@ async def func(update, context):
         counter = update_user(conn, user_id, chat_id, +1)
         if counter == 3:
             # set and send message to the user
-            msg = f"<b>User</b>: {update.message.reply_to_message.from_user.mention_html()}\n" \
+            msg = f"<b>User</b>: {safe_mention(update.message.reply_to_message.from_user)}\n" \
                   f"<b>Warn 3/3</b>.\n" \
-                  f"<b>Motivo</b>: {reason}.\n\n" \
+                  f"<b>Motivo</b>: {escape(reason)}.\n\n" \
                   f"Limite raggiunto, sarai bannato dal gruppo fra 60 secondi."
             await context.bot.send_message(chat_id=update.message.chat_id,
                                            text=msg,
@@ -106,9 +108,9 @@ async def func(update, context):
             context.job_queue.run_once(delayed_ban, seconds)
         else:
             # set and send message to the user
-            msg = f"<b>User</b>: @{update.message.reply_to_message.from_user.mention_html()}\n" \
+            msg = f"<b>User</b>: {safe_mention(update.message.reply_to_message.from_user)}\n" \
                   f"<b>Warn {counter}/3</b>.\n" \
-                  f"<b>Motivo</b>: {reason}.\n\n" \
+                  f"<b>Motivo</b>: {escape(reason)}.\n\n" \
                   f"(attenzione, tre warn = ban)"
             await context.bot.send_message(chat_id=update.message.chat_id,
                                            text=msg,
@@ -139,9 +141,9 @@ async def func(update, context):
         counter = add_user(conn, user_id, username, name, chat_id, chat_title)
 
         # set and send message to the user
-        msg = f"<b>User</b>: @{update.message.reply_to_message.from_user.mention_html()}\n" \
+        msg = f"<b>User</b>: {safe_mention(update.message.reply_to_message.from_user)}\n" \
               f"<b>Warn {counter}/3</b>.\n" \
-              f"<b>Motivo</b>: {reason}.\n\n" \
+              f"<b>Motivo</b>: {escape(reason)}.\n\n" \
               f"(attenzione, tre warn = ban)"
         await context.bot.send_message(chat_id=update.message.chat_id,
                                            text=msg,
