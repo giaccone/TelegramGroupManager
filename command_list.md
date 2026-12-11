@@ -9,12 +9,15 @@
 | `/ban reason`                    | answering to the user message (reason can be omitted)            |
 | `/ban user_id reason`            | standalone message (reason can be omitted)                       |
 | `/ban username reason`           | standalone message (reason can be omitted)                       |
+| `/ban @mention reason`           | standalone message, user picked from the mention menu (reason can be omitted) |
 | `/unban`                         | answering to the user message            |
 | `/unban user_id`                 | standalone message                        |
 | `/unban username`                | standalone message                        |
+| `/unban @mention`                | standalone message, user picked from the mention menu |
 | `/kick reason`                   | answering to the user message (reason can be omitted)            |
 | `/kick user_id reason`           | standalone message (reason can be omitted)                       |
 | `/kick username reason`          | standalone message (reason can be omitted)                       |
+| `/kick @mention reason`          | standalone message, user picked from the mention menu (reason can be omitted) |
 | `/warn reason`                   | answering to the user message (reason can be omitted)            |
 | `/unwarn`                        | answering to the user message            |
 | `/clearwarn`                     | answering to the user message            |
@@ -26,6 +29,17 @@
 | `/say message`                   | standalone message or answering to a message                        |
 | `/log`                           |                                          |
 
+
+[0] how `ban`, `kick` and `unban` identify the user:
+* answering to a message works with any kind of message (text, photo, sticker, ...)
+* `username` can be written with or without `@`, case does not matter
+* `username` works only for users seen by the bot in the same group (they joined or wrote after
+  the users registry was introduced) and only if it is still their current username
+* users without a username: answer to one of their messages, use their `user_id`, or pick them
+  from the mention menu
+* if the user cannot be identified safely, the bot replies with a short error message that
+  deletes itself after a few seconds
+* `unban` never removes from the group a user who is currently a member
 
 [1] meaning of the `\slow` parameters:
 * `flag`:

@@ -6,3 +6,5 @@ __pycache__
 warning_list.txt
 warning-database.db
 config_real.py
+*.db-wal
+*.db-shm

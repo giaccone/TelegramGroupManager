@@ -1,7 +1,7 @@
 # PTB modules
 import os
 from telegram import Update
-from telegram.ext import ApplicationBuilder, MessageHandler, CallbackQueryHandler
+from telegram.ext import ApplicationBuilder, MessageHandler, CallbackQueryHandler, TypeHandler
 from telegram.ext import ChatMemberHandler
 from telegram.ext import filters
 # import token
@@ -33,6 +33,12 @@ logger = logging.getLogger(__name__)
 def main():
     # initialize bot
     application = ApplicationBuilder().token(TOKEN).build()
+
+    # Record the users seen in the groups (separate handler group: it runs before the others
+    # and never prevents them from running)
+    application.add_handler(TypeHandler(Update, chat.track_users.func), group=-1)
+    # forget users not seen for a long time (once a day)
+    application.job_queue.run_repeating(chat.track_users.purge, interval=24*3600, first=60)
 
     # Handle members joining/leaving chats
     application.add_handler(ChatMemberHandler(chat.captcha.func, ChatMemberHandler.CHAT_MEMBER))

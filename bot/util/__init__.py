@@ -1,4 +1,4 @@
-__all__ = ["decorator", "database_functions", "common"]
+__all__ = ["decorator", "database_functions", "users", "common"]
 
-from . import decorator, database_functions, common
+from . import decorator, database_functions, users, common
 from util import *
