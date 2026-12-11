@@ -1,7 +1,7 @@
 from functools import wraps
 from telegram.error import BadRequest
 import logging
-from util.common import is_anonymous_admin, CHAT_SENDER_ERROR
+from util.common import is_anonymous_admin, replied_message, CHAT_SENDER_ERROR
 
 # get logger
 logger = logging.getLogger(__name__)
@@ -57,7 +57,7 @@ async def _usage_error(update, context, text):
 def needs_reply(func):
     @wraps(func)
     async def wrapped(update, context):
-        if update.message is None or update.message.reply_to_message is None:
+        if update.message is None or replied_message(update.message) is None:
             await _usage_error(update, context, "Usa questo comando in risposta a un messaggio.")
             return None
         return await func(update, context)
@@ -71,7 +71,7 @@ def needs_user_reply(func):
     @wraps(func)
     @needs_reply
     async def wrapped(update, context):
-        if update.message.reply_to_message.sender_chat is not None:
+        if replied_message(update.message).sender_chat is not None:
             await _usage_error(update, context, CHAT_SENDER_ERROR)
             return None
         return await func(update, context)

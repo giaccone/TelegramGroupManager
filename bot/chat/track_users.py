@@ -1,6 +1,7 @@
 import logging
 from config import allowed_group
 from util.users import get_registry
+from util.common import replied_message
 
 # setup logger
 logger = logging.getLogger(__name__)
@@ -27,8 +28,9 @@ async def func(update, context):
 
     # author of the replied message (useful for users that rarely write)
     message = update.effective_message
-    if message is not None and message.reply_to_message is not None:
-        registry.see(chat.id, message.reply_to_message.from_user)
+    reply = replied_message(message) if message is not None else None
+    if reply is not None and reply.from_user is not None:
+        registry.see(chat.id, reply.from_user)
 
 
 async def purge(context):

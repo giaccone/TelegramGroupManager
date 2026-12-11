@@ -4,7 +4,7 @@ import sqlite3
 import logging
 from util.decorator import restricted, needs_user_reply
 from telegram.error import TelegramError
-from util.common import notify_admin_group, describe_action_failure
+from util.common import notify_admin_group, describe_action_failure, replied_message
 from telegram.constants import ParseMode
 from html import escape
 from util.common import safe_mention
@@ -57,23 +57,23 @@ async def func(update, context):
     # get data
     chat_title = update.message.chat.title
     chat_id = update.message.chat_id
-    user_id = update.message.reply_to_message.from_user.id
-    name = update.message.reply_to_message.from_user.first_name
-    username = update.message.reply_to_message.from_user.username
+    user_id = replied_message(update.message).from_user.id
+    name = replied_message(update.message).from_user.first_name
+    username = replied_message(update.message).from_user.username
     admin_name = update.message.from_user.username
 
     if isin(conn, user_id, chat_id):
         counter = update_user(conn, user_id, chat_id, +1)
         if counter == 3:
             # set and send message to the user
-            msg = f"<b>User</b>: {safe_mention(update.message.reply_to_message.from_user)}\n" \
+            msg = f"<b>User</b>: {safe_mention(replied_message(update.message).from_user)}\n" \
                   f"<b>Warn 3/3</b>.\n" \
                   f"<b>Motivo</b>: {escape(reason)}.\n\n" \
                   f"Limite raggiunto, sarai bannato dal gruppo fra 60 secondi."
             await context.bot.send_message(chat_id=update.message.chat_id,
                                            text=msg,
                                            parse_mode=ParseMode.HTML,
-                                           reply_parameters=ReplyParameters(message_id=update.message.reply_to_message.message_id,
+                                           reply_parameters=ReplyParameters(message_id=replied_message(update.message).message_id,
                                                                         allow_sending_without_reply=True))
 
 
@@ -108,14 +108,14 @@ async def func(update, context):
             context.job_queue.run_once(delayed_ban, seconds)
         else:
             # set and send message to the user
-            msg = f"<b>User</b>: {safe_mention(update.message.reply_to_message.from_user)}\n" \
+            msg = f"<b>User</b>: {safe_mention(replied_message(update.message).from_user)}\n" \
                   f"<b>Warn {counter}/3</b>.\n" \
                   f"<b>Motivo</b>: {escape(reason)}.\n\n" \
                   f"(attenzione, tre warn = ban)"
             await context.bot.send_message(chat_id=update.message.chat_id,
                                            text=msg,
                                            parse_mode=ParseMode.HTML,
-                                           reply_parameters=ReplyParameters(message_id=update.message.reply_to_message.message_id,
+                                           reply_parameters=ReplyParameters(message_id=replied_message(update.message).message_id,
                                                                         allow_sending_without_reply=True))
 
             # log message
@@ -141,14 +141,14 @@ async def func(update, context):
         counter = add_user(conn, user_id, username, name, chat_id, chat_title)
 
         # set and send message to the user
-        msg = f"<b>User</b>: {safe_mention(update.message.reply_to_message.from_user)}\n" \
+        msg = f"<b>User</b>: {safe_mention(replied_message(update.message).from_user)}\n" \
               f"<b>Warn {counter}/3</b>.\n" \
               f"<b>Motivo</b>: {escape(reason)}.\n\n" \
               f"(attenzione, tre warn = ban)"
         await context.bot.send_message(chat_id=update.message.chat_id,
                                            text=msg,
                                            parse_mode=ParseMode.HTML,
-                                           reply_parameters=ReplyParameters(message_id=update.message.reply_to_message.message_id,
+                                           reply_parameters=ReplyParameters(message_id=replied_message(update.message).message_id,
                                                                         allow_sending_without_reply=True))
 
         # log message

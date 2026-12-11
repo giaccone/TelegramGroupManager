@@ -32,6 +32,23 @@ def is_anonymous_admin(update):
             and message.sender_chat is not None and message.sender_chat.id == chat.id)
 
 
+def replied_message(message):
+    """Return the message 'message' replies to, or None.
+
+    In groups with topics, Telegram sets 'reply_to_message' to the service message that created
+    the topic for every message written in the topic, even when it is not a reply: that message
+    is ignored, so commands sent in a topic without a reply are treated as standalone commands.
+    """
+    reply = message.reply_to_message
+    if reply is None:
+        return None
+    if reply.forum_topic_created is not None:
+        return None
+    if message.is_topic_message and reply.message_id == message.message_thread_id:
+        return None
+    return reply
+
+
 # message for admin commands used in reply to a message sent on behalf of a group or a channel
 CHAT_SENDER_ERROR = ("Il messaggio è stato inviato a nome di un gruppo o di un canale: "
                      "questo comando vale solo per gli utenti.")
@@ -64,12 +81,13 @@ async def resolve_target(update, context, default_reason=None):
     args = context.args or []
 
     # 1) reply to a message
-    if message.reply_to_message is not None:
+    reply = replied_message(message)
+    if reply is not None:
         # the author is a placeholder account (anonymous admin, channel), not a real user
-        if message.reply_to_message.sender_chat is not None:
+        if reply.sender_chat is not None:
             raise TargetNotFound(CHAT_SENDER_ERROR)
         reason = " ".join(args) or default_reason
-        return message.reply_to_message.from_user, reason
+        return reply.from_user, reason
 
     # 2) mention picked from the menu (the entity already contains the user)
     for entity, text in message.parse_entities([MessageEntity.TEXT_MENTION]).items():

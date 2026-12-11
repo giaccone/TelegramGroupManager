@@ -1,7 +1,7 @@
 # import modules
 from util.decorator import restricted, needs_user_reply
 from telegram.error import TelegramError
-from util.common import notify_admin_group, describe_action_failure
+from util.common import notify_admin_group, describe_action_failure, replied_message
 import asyncio
 import logging
 
@@ -25,9 +25,9 @@ async def func(update, context):
     # (context.args also works with /cmd@BotName and keeps the reason empty if missing)
     reason = " ".join(context.args or []).strip()
     # get username
-    name = "@" + update.message.reply_to_message.from_user.username \
-        if update.message.reply_to_message.from_user.username is not None \
-        else update.message.reply_to_message.from_user.name
+    name = "@" + replied_message(update.message).from_user.username \
+        if replied_message(update.message).from_user.username is not None \
+        else replied_message(update.message).from_user.name
 
     # set and send message to the user
     msg = f"{name}, sarai kickato dal gruppo fra 60 secondi"
@@ -42,16 +42,16 @@ async def func(update, context):
                 " - Performed by admin: @{}" \
                 " - kick reason: {}".format(update.message.chat.title,
                                                      update.message.chat_id,
-                                                     update.message.reply_to_message.from_user.id,
-                                                     update.message.reply_to_message.from_user.first_name,
-                                                     update.message.reply_to_message.from_user.username,
+                                                     replied_message(update.message).from_user.id,
+                                                     replied_message(update.message).from_user.first_name,
+                                                     replied_message(update.message).from_user.username,
                                                      update.message.from_user.username,
                                                      reason)
     await context.bot.delete_message(update.message.chat_id, update.message.message_id)
 
     # set delayed action
     async def delayed_kick(context, update=update):
-        target = update.message.reply_to_message.from_user
+        target = replied_message(update.message).from_user
         user_id = target.id
         try:
             await context.bot.ban_chat_member(chat_id=update.message.chat.id, user_id=user_id)

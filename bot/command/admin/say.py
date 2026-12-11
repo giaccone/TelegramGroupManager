@@ -1,5 +1,5 @@
 from util.decorator import restricted
-from util.common import notify_admin_error
+from util.common import notify_admin_error, replied_message
 from telegram.constants import ParseMode
 from telegram import ReplyParameters
 from telegram.error import BadRequest
@@ -27,9 +27,12 @@ async def func(update, context):
     await context.bot.delete_message(chat_id=update.message.chat_id, message_id=update.message.message_id)
     
     # reply to a message, if the command was sent in reply
+    # (in a topic, the message is sent in the same topic also when it is not a reply)
     reply_parameters = None
-    if update.message.reply_to_message is not None:
-        reply_parameters = ReplyParameters(message_id=update.message.reply_to_message.message_id,
+    reply = replied_message(update.message)
+    thread_id = update.message.message_thread_id if update.message.is_topic_message else None
+    if reply is not None:
+        reply_parameters = ReplyParameters(message_id=reply.message_id,
                                            allow_sending_without_reply=True)
 
     # the admin can use HTML formatting; if it is not valid, send the text as it is
@@ -38,6 +41,7 @@ async def func(update, context):
                                        text=msg,
                                        parse_mode=ParseMode.HTML,
                                        disable_web_page_preview=True,
+                                       message_thread_id=thread_id,
                                        reply_parameters=reply_parameters)
     except BadRequest as err:
         if "can't parse entities" not in str(err).lower():
@@ -46,4 +50,5 @@ async def func(update, context):
         await context.bot.send_message(chat_id=update.message.chat_id,
                                        text=msg,
                                        disable_web_page_preview=True,
+                                       message_thread_id=thread_id,
                                        reply_parameters=reply_parameters)

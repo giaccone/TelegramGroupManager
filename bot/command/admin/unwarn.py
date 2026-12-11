@@ -2,6 +2,7 @@ import os
 import sqlite3
 import logging
 from util.decorator import restricted, needs_user_reply
+from util.common import replied_message
 from telegram.constants import ParseMode
 from util.database_functions import isin, update_user, remove_user
 from telegram import ReplyParameters
@@ -42,9 +43,9 @@ async def func(update, context):
     # get data
     chat_title = update.message.chat.title
     chat_id = update.message.chat_id
-    user_id = update.message.reply_to_message.from_user.id
-    name = update.message.reply_to_message.from_user.first_name
-    username = update.message.reply_to_message.from_user.username
+    user_id = replied_message(update.message).from_user.id
+    name = replied_message(update.message).from_user.first_name
+    username = replied_message(update.message).from_user.username
     admin_name = update.message.from_user.username
 
     if isin(conn, user_id, chat_id):
@@ -60,7 +61,7 @@ async def func(update, context):
         await context.bot.send_message(chat_id=update.message.chat_id,
                                         text=msg,
                                         parse_mode=ParseMode.HTML,
-                                        reply_parameters=ReplyParameters(message_id=update.message.reply_to_message.message_id,
+                                        reply_parameters=ReplyParameters(message_id=replied_message(update.message).message_id,
                                                                         allow_sending_without_reply=True))
 
 

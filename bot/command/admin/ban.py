@@ -68,7 +68,9 @@ async def func(update, context):
     msg = await context.bot.send_message(chat_id=update.message.chat_id,
                                          text=notification_message,
                                          parse_mode=ParseMode.HTML,
-                                         disable_web_page_preview=True)
+                                         disable_web_page_preview=True,
+                                         # in a topic, the notification stays in the same topic
+                                         message_thread_id=update.message.message_thread_id if update.message.is_topic_message else None)
     
 
     # set delayed action
