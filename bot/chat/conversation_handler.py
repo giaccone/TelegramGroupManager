@@ -26,6 +26,10 @@ async def check_group(update, context):
         # log action
         logger.warning(log_message)
 
+        return True
+
+    return False
+
 # check market-related words
 async def market_words(update, context):
     # restrict to real messages (not None)
@@ -75,10 +79,15 @@ async def slowmode_check(update, context):
             admins = [ele.user.id for ele in all_admins if (ele.user.is_bot is False)]
             context.chat_data['admins'] = admins
 
-        # read slowmode parameters
-        active = bool(int(slowmode_cnf[str(update.message.chat_id)]['active']))
-        msg_num = int(slowmode_cnf[str(update.message.chat_id)]['msg_num'])
-        seconds = int(slowmode_cnf[str(update.message.chat_id)]['seconds'])
+        # read slowmode parameters (invalid values disable slow mode for this chat)
+        try:
+            active = bool(int(slowmode_cnf[str(update.message.chat_id)]['active']))
+            msg_num = int(slowmode_cnf[str(update.message.chat_id)]['msg_num'])
+            seconds = int(slowmode_cnf[str(update.message.chat_id)]['seconds'])
+        except (KeyError, ValueError):
+            logger.warning("slowmode: invalid config for chat %s, slow mode disabled",
+                           update.message.chat_id)
+            return
 
         # check if slow mode is active
         if active and (update.message.from_user.id not in context.chat_data['admins']):
@@ -167,7 +176,16 @@ async def admin_tag(update, context):
 
 # trigger all functions defined above
 async def init(update, context):
-    await check_group(update, context)
-    await slowmode_check(update, context)
-    await market_words(update, context)
-    await admin_tag(update, context)
+    # stop here if the bot has just left a group that is not allowed
+    try:
+        if await check_group(update, context):
+            return
+    except Exception:
+        logger.exception("error in check_group")
+
+    # run each check independently: an error in one must not block the others
+    for check in (slowmode_check, market_words, admin_tag):
+        try:
+            await check(update, context)
+        except Exception:
+            logger.exception("error in %s", check.__name__)

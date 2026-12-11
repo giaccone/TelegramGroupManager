@@ -1,7 +1,39 @@
 # import modules
 import os
 from configparser import ConfigParser
+from html import escape
 from util.decorator import restricted
+
+# allowed ranges for slow mode parameters
+MSG_NUM_RANGE = (1, 5)
+SECONDS_RANGE = (10, 300)
+
+USAGE = ("Uso: /slow [0|1] [msg_num] [seconds]\n"
+         f"• msg_num: intero tra {MSG_NUM_RANGE[0]} e {MSG_NUM_RANGE[1]} (default 3)\n"
+         f"• seconds: intero tra {SECONDS_RANGE[0]} e {SECONDS_RANGE[1]} (default 30)\n"
+         "• /slow -ls mostra le impostazioni")
+
+
+def parse_args(args):
+    """Validate /slow arguments and fill in defaults.
+
+    Returns (active, msg_num, seconds) as strings, or None if the arguments are invalid.
+    """
+    defaults = ['1', '3', '30']
+    if len(args) > 3:
+        return None
+    values = list(args) + defaults[len(args):]
+    try:
+        active, msg_num, seconds = (int(v) for v in values)
+    except ValueError:
+        return None
+    if active not in (0, 1):
+        return None
+    if not MSG_NUM_RANGE[0] <= msg_num <= MSG_NUM_RANGE[1]:
+        return None
+    if not SECONDS_RANGE[0] <= seconds <= SECONDS_RANGE[1]:
+        return None
+    return str(active), str(msg_num), str(seconds)
 
 
 @restricted
@@ -30,29 +62,20 @@ async def func(update, context):
     # decode command
     msg = context.args
 
-    # assign values to activate, msg_num and seconds
-    if len(msg) == 0:   # case: /slow
-        active = '1'
-        msg_num = '3'
-        seconds = '30'
-    elif len(msg) == 1:   # case: /slow flag
-        if msg[0] == '-ls':
-            text = read_file(path + '/slowmode.ini', update.message.chat_id, update.message.chat.title)
-            await update.message.reply_text(text=text, parse_mode = 'HTML')
-            await context.bot.delete_message(update.message.chat_id, update.message.message_id)
-            return
-        else:
-            active = msg[0]
-            msg_num = '3'
-            seconds = '30'
-    elif len(msg) == 2:   # case: /slow flag msg_num
-        active = msg[0]
-        msg_num = msg[1]
-        seconds = '30'
-    else:   # case: /slow flag msg_num seconds
-        active = msg[0]
-        msg_num = msg[1]
-        seconds = msg[2]
+    # case: /slow -ls (show current settings)
+    if msg == ['-ls']:
+        text = read_file(path + '/slowmode.ini', update.message.chat_id, update.message.chat.title)
+        await update.message.reply_text(text=text, parse_mode='HTML')
+        await context.bot.delete_message(update.message.chat_id, update.message.message_id)
+        return
+
+    # validate arguments and fill in defaults
+    parsed = parse_args(msg)
+    if parsed is None:
+        await update.message.reply_text(text=USAGE)
+        await context.bot.delete_message(update.message.chat_id, update.message.message_id)
+        return
+    active, msg_num, seconds = parsed
 
     # read 'slowmode.ini'
     slowmode_cnf = ConfigParser()
@@ -80,9 +103,11 @@ async def func(update, context):
 def read_file(file, chat, title):
     s = ConfigParser()
     s.read(file)
-    lst=['active','msg_num','seconds']
-    message = f'<b>Slow mode settings</b>\n\n{title}\n{chat}\n\n'
+    lst = ['active', 'msg_num', 'seconds']
+    message = f'<b>Slow mode settings</b>\n\n{escape(str(title))}\n{chat}\n\n'
+    if not s.has_section(f'{chat}'):
+        return message + 'nessuna impostazione (slow mode disattivato)\n'
     for x in lst:
-        txt = s.get(f'{chat}', f'{x}')
-        message += f'{x}: {txt}\n'
+        txt = s.get(f'{chat}', f'{x}', fallback='n/d')
+        message += f'{x}: {escape(txt)}\n'
     return message
