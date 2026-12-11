@@ -7,6 +7,7 @@ from telegram.error import TelegramError
 from util.common import notify_admin_group, describe_action_failure
 from telegram.constants import ParseMode
 from util.database_functions import isin, add_user, update_user
+from telegram import ReplyParameters
 
 # setup logger
 logger = logging.getLogger(__name__)
@@ -70,7 +71,8 @@ async def func(update, context):
             await context.bot.send_message(chat_id=update.message.chat_id,
                                            text=msg,
                                            parse_mode=ParseMode.HTML,
-                                           reply_parameters=update.message.reply_to_message)
+                                           reply_parameters=ReplyParameters(message_id=update.message.reply_to_message.message_id,
+                                                                        allow_sending_without_reply=True))
 
 
             # log message
@@ -111,7 +113,8 @@ async def func(update, context):
             await context.bot.send_message(chat_id=update.message.chat_id,
                                            text=msg,
                                            parse_mode=ParseMode.HTML,
-                                           reply_parameters=update.message.reply_to_message)
+                                           reply_parameters=ReplyParameters(message_id=update.message.reply_to_message.message_id,
+                                                                        allow_sending_without_reply=True))
 
             # log message
             log_message="action: warn - Chat: {}" \
@@ -143,7 +146,8 @@ async def func(update, context):
         await context.bot.send_message(chat_id=update.message.chat_id,
                                            text=msg,
                                            parse_mode=ParseMode.HTML,
-                                           reply_parameters=update.message.reply_to_message)
+                                           reply_parameters=ReplyParameters(message_id=update.message.reply_to_message.message_id,
+                                                                        allow_sending_without_reply=True))
 
         # log message
         log_message="action: warn - Chat: {}" \

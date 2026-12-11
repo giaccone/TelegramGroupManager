@@ -1,5 +1,6 @@
 from util.decorator import restricted
 from telegram.constants import ParseMode
+from telegram import ReplyParameters
 
 
 @restricted
@@ -24,4 +25,5 @@ async def func(update, context):
                                        text=msg,
                                        parse_mode=ParseMode.HTML,
                                        disable_web_page_preview=True,
-                                       reply_parameters =update.message.reply_to_message)
+                                       reply_parameters=ReplyParameters(message_id=update.message.reply_to_message.message_id,
+                                                                        allow_sending_without_reply=True))

@@ -6,6 +6,7 @@ from telegram.error import Forbidden
 from configparser import ConfigParser
 from config import allowed_group, group
 import logging
+from telegram import ReplyParameters
 
 # setup logger
 logger = logging.getLogger(__name__)
@@ -45,7 +46,8 @@ async def market_words(update, context):
                                                      "all'interno del gruppo @googlepixelit .\n\n"
                                                      'Per postare un annucio abbiamo un bot dedicato: @aospitaliashopbot\n\n'
                                                      'N.B. e comunque eventuali trattative vanno gestite in privato!'.format(update.message.from_user.id, update.message.from_user.first_name),
-                                                reply_parameters=update.message, parse_mode=ParseMode.HTML,
+                                                reply_parameters=ReplyParameters(message_id=update.message.message_id,
+                                                                                 allow_sending_without_reply=True), parse_mode=ParseMode.HTML,
                                                 disable_web_page_preview=True)
 
 # seconds after which the cached list of admins of a chat is refreshed

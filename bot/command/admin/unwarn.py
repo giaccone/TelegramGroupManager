@@ -4,6 +4,7 @@ import logging
 from util.decorator import restricted, needs_reply
 from telegram.constants import ParseMode
 from util.database_functions import isin, update_user, remove_user
+from telegram import ReplyParameters
 
 # setup logger
 logger = logging.getLogger(__name__)
@@ -59,7 +60,8 @@ async def func(update, context):
         await context.bot.send_message(chat_id=update.message.chat_id,
                                         text=msg,
                                         parse_mode=ParseMode.HTML,
-                                        reply_parameters=update.message.reply_to_message)
+                                        reply_parameters=ReplyParameters(message_id=update.message.reply_to_message.message_id,
+                                                                        allow_sending_without_reply=True))
 
 
         # log message
