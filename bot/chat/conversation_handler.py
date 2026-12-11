@@ -1,5 +1,6 @@
 import os
 import time
+from datetime import datetime, timedelta, timezone
 from telegram.constants import ParseMode
 from telegram import ChatPermissions
 from telegram.error import Forbidden
@@ -56,6 +57,10 @@ ADMINS_REFRESH = 600
 
 # seconds between two '@admin' reports of the same user in the same chat
 ADMIN_TAG_COOLDOWN = 600
+
+# minimum duration of the slow mode mute given to Telegram (shorter 'until_date' values mean "forever");
+# the bot itself unmutes the user after the configured seconds
+SLOWMODE_MIN_UNTIL = 35
 
 
 async def get_admins(update, context):
@@ -130,27 +135,31 @@ async def slowmode_check(update, context):
                         sent_message = await context.bot.send_message(chat_id=update.message.chat_id, text=msg,
                                                                     message_thread_id=update.message.message_thread_id)
 
-                        # mute the user
+                        # mute the user, with an expiry date: if the bot restarts before the unmute
+                        # below, Telegram itself lifts the restriction
+                        # (Telegram reads an 'until_date' less than 30 seconds away as "forever")
+                        until_date = datetime.now(timezone.utc) + timedelta(seconds=max(seconds, SLOWMODE_MIN_UNTIL))
                         await context.bot.restrictChatMember(chat_id=update.message.chat_id,
                                                     user_id=update.message.from_user.id,
-                                                    permissions=ChatPermissions(can_send_messages=False))
+                                                    permissions=ChatPermissions(can_send_messages=False),
+                                                    until_date=until_date)
 
                         # unmute function (delayed by 'seconds')
                         async def delayed_unmute(context, update=update, sent_message=sent_message.message_id):
-                            # standard permissions
-                            std_permission = ChatPermissions(can_send_messages=True,
-                                                        can_send_other_messages=True,
-                                                        can_add_web_page_previews=True)
-
-                            # unmute user
+                            # unmute user: apply the default permissions of the group
+                            chat = await context.bot.get_chat(update.message.chat_id)
+                            permissions = chat.permissions or ChatPermissions(can_send_messages=True,
+                                                                              can_send_other_messages=True,
+                                                                              can_add_web_page_previews=True)
                             await context.bot.restrictChatMember(chat_id=update.message.chat_id,
                                                         user_id=update.message.from_user.id,
-                                                        permissions=std_permission)
+                                                        permissions=permissions,
+                                                        use_independent_chat_permissions=True)
                             # clean chat
                             await context.bot.delete_message(chat_id=update.message.chat_id,
                                                     message_id=sent_message)
                         # schedule unmute task
-                        context.job_queue.run_once(delayed_unmute, int(slowmode_cnf[str(update.message.chat_id)]['seconds']))
+                        context.job_queue.run_once(delayed_unmute, seconds)
 
                         # clean counters for this user
                         state.clear()

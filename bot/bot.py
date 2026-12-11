@@ -9,6 +9,8 @@ from config import TOKEN
 import chat
 from command import command_handler
 from util import error_handler
+from util import scheduler
+import util.delayed_actions  # registers the delayed actions (ban, kick, message deletion)
 
 # other modules
 # ------------
@@ -69,6 +71,9 @@ def main():
     # check message text and react accordingly
     application.add_handler(MessageHandler(filters.TEXT, chat.conversation_handler.init))
 
+
+    # delayed actions saved before a restart (CAPTCHA timeouts, delayed bans, ...)
+    scheduler.restore(application)
 
     # Run the bot until the user presses Ctrl-C
     # We pass 'allowed_updates' handle *all* updates including `chat_member` updates

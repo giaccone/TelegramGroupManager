@@ -3,8 +3,9 @@ import os
 import sqlite3
 import logging
 from util.decorator import restricted, needs_user_reply
-from telegram.error import TelegramError
-from util.common import notify_admin_group, describe_action_failure, replied_message
+from util.common import replied_message
+from util import scheduler
+import util.delayed_actions  # registers the delayed actions
 from telegram.constants import ParseMode
 from html import escape
 from util.common import safe_mention
@@ -91,21 +92,10 @@ async def func(update, context):
                                                            username,
                                                            admin_name)
 
-            # set delayed action
-            async def delayed_ban(context, update=update, log_message=log_message):
-                try:
-                    await context.bot.ban_chat_member(chat_id=chat_id, user_id=user_id)
-                except TelegramError as err:
-                    logger.warning("ban after 3 warns failed - chat_id: %s - user_id: %s - error: %s", chat_id, user_id, err)
-                    await notify_admin_group(context, describe_action_failure("Ban dopo 3 warn", chat_title,
-                                                                              user_id, name, username, err))
-                    return
-                logger.info(log_message)
-            
-
-            # schedule action
-            seconds = 60
-            context.job_queue.run_once(delayed_ban, seconds)
+            # delayed ban (saved in the database: it is executed also if the bot restarts)
+            scheduler.schedule(context.job_queue, 'ban', 60, chat_id, user_id,
+                               {'label': 'Ban dopo 3 warn', 'chat_title': chat_title,
+                                'name': name, 'username': username, 'log_message': log_message})
         else:
             # set and send message to the user
             msg = f"<b>User</b>: {safe_mention(replied_message(update.message).from_user)}\n" \

@@ -3,6 +3,7 @@ from telegram import InlineKeyboardButton, InlineKeyboardMarkup
 from telegram import ChatMember, ChatMemberRestricted, ChatPermissions
 from telegram.error import TelegramError
 from util.common import safe_delete, safe_mention
+from util import scheduler
 from chat.log_digest import queue_event
 from random import randint, sample, shuffle
 from datetime import datetime, timezone
@@ -100,10 +101,60 @@ def never_solved_captcha(context, user_id):
     pending = [k for k, v in context.chat_data.items()
                if isinstance(v, dict) and 'answer' in v and v.get('user_id') == user_id]
     for message_id in pending:
-        job = context.chat_data.pop(message_id)['job']
-        if not job.removed:
-            job.schedule_removal()
+        scheduler.cancel(context.chat_data.pop(message_id)['job'])
     return bool(pending), pending
+
+
+# seconds to answer the CAPTCHA
+CAPTCHA_TIMEOUT = 600
+
+
+def serialize_previous(previous):
+    """'previous' (see previous_restrictions) in a form that can be saved as JSON."""
+    if previous is None:
+        return None
+    until_date = previous['until_date']
+    return {'permissions': previous['permissions'].to_dict(),
+            'until_date': until_date.timestamp() if until_date is not None else None}
+
+
+def deserialize_previous(data):
+    """Inverse of serialize_previous."""
+    if data is None:
+        return None
+    until_date = data['until_date']
+    return {'permissions': ChatPermissions.de_json(data['permissions'], None),
+            'until_date': datetime.fromtimestamp(until_date, timezone.utc) if until_date is not None else None}
+
+
+def _restore_captcha(application, row, job):
+    """After a restart: bind the CAPTCHA message to the user again, so the buttons keep working."""
+    payload = row['payload']
+    application.chat_data[row['chat_id']][payload['message_id']] = {
+        'user_id': row['user_id'],
+        'answer': payload['answer'],
+        'job': job,
+        'previous': deserialize_previous(payload['previous'])}
+
+
+@scheduler.action('captcha_timeout', on_restore=_restore_captcha)
+async def captcha_timeout(context, chat_id, user_id, payload):
+    """Kick a user who did not answer the CAPTCHA in time (persistent: see util/scheduler.py)."""
+    # forget the CAPTCHA (the user never solved it: no LOST USER notice when he leaves)
+    context.chat_data.pop(payload['message_id'], None)
+    mark_captcha_kick(context, user_id)
+    # kick (errors are logged, the chat is cleaned anyway)
+    try:
+        await context.bot.ban_chat_member(chat_id=chat_id, user_id=user_id)
+        await asyncio.sleep(2)
+        await context.bot.unban_chat_member(chat_id=chat_id, user_id=user_id, only_if_banned=True)
+    except TelegramError as err:
+        logger.warning("CAPTCHA timeout kick failed - user id: %s - chat id: %s - error: %s",
+                       user_id, chat_id, err)
+    # clean chat
+    await safe_delete(context.bot, chat_id, payload['message_id'])
+    logger.info("action: kick. id: %s - name: %s - chat: %s - chat id: %s - reason: CAPTCHA timeout",
+                user_id, payload.get('name'), payload.get('chat_title'), chat_id)
 
 
 # welcome message
@@ -148,34 +199,14 @@ async def func(update, context):
                                            reply_markup=reply_markup, parse_mode=ParseMode.HTML)
         
         
-        # set delayed kick for users that do not respond to the captcha after a given delay
-        async def delayed_ban(context, update=update, msg=msg):
-            # forget the CAPTCHA (the user never solved it: no LOST USER notice when he leaves)
-            context.chat_data.pop(msg.message_id, None)
-            mark_captcha_kick(context, update.chat_member.new_chat_member.user.id)
-            # kick (errors are logged, the chat is cleaned anyway)
-            try:
-                await context.bot.ban_chat_member(chat_id=update.chat_member.chat.id,
-                                                  user_id=update.chat_member.new_chat_member.user.id)
-                await asyncio.sleep(2)
-                await context.bot.unban_chat_member(chat_id=update.chat_member.chat.id,
-                                                    user_id=update.chat_member.new_chat_member.user.id,
-                                                    only_if_banned=True)
-            except TelegramError as err:
-                logger.warning("CAPTCHA timeout kick failed - user id: %s - chat id: %s - error: %s",
-                               update.chat_member.new_chat_member.user.id, update.chat_member.chat.id, err)
-            # clean chat
-            await safe_delete(context.bot, update.chat_member.chat.id, msg.message_id)
-            # log CAPTCHA sent
-            logger.info("action: kick. id: %s - name: %s - chat: %s - chat id: %s - reason: CAPTCHA timeout",
-                        update.chat_member.new_chat_member.user.id,
-                        update.chat_member.new_chat_member.user.name,
-                        update.chat_member.chat.title,
-                        update.chat_member.chat.id)
-
-        seconds = 600  # 10 minutes
-        # (chat_id is needed to access chat_data inside the job)
-        job = context.job_queue.run_once(delayed_ban, seconds, chat_id=update.chat_member.chat.id)
+        # kick the user if he does not answer within CAPTCHA_TIMEOUT seconds
+        # (saved in the database: it is executed also if the bot restarts)
+        user = update.chat_member.new_chat_member.user
+        job = scheduler.schedule(context.job_queue, 'captcha_timeout', CAPTCHA_TIMEOUT,
+                                 update.chat_member.chat.id, user.id,
+                                 {'message_id': msg.message_id, 'answer': x_plus_y,
+                                  'previous': serialize_previous(previous),
+                                  'name': user.name, 'chat_title': update.chat_member.chat.title})
 
         # bind the CAPTCHA message to the user
         context.chat_data[msg.message_id] = {'user_id': update.chat_member.new_chat_member.user.id,

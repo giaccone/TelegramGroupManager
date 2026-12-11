@@ -9,6 +9,8 @@ from html import escape
 from util.common import safe_delete, safe_mention
 from chat.captcha import mark_captcha_kick
 from chat.log_digest import queue_event
+from util import scheduler
+import util.delayed_actions  # registers the delayed actions
 
 # setup logger
 logger = logging.getLogger(__name__)
@@ -31,10 +33,8 @@ async def func(update, context):
         await query.answer()
         del context.chat_data[query.message.message_id]
 
-        # calcel timeout ban (unless it has already run)
-        job = captcha['job']
-        if not job.removed:
-            job.schedule_removal()
+        # cancel the timeout kick (also in the database)
+        scheduler.cancel(captcha['job'])
 
         # if answer is correct send welcome message
         if query.data == str(captcha['answer']):
@@ -129,12 +129,10 @@ async def func(update, context):
             # check if the group uses privacy mode
             if query.message.chat.id in config.enabled_privacy_group:
                 
-                async def delayed_delete(context, chat_id=query.message.chat.id, msg=msg):
-                    # clean chat
-                    await safe_delete(context.bot, chat_id, msg.message_id)
-                
-                # delet welcome message after a given time to preserve privacy (hopefully limiting spam)
-                job = context.job_queue.run_once(delayed_delete, config.delete_after*3600)
+                # delete the welcome message after a given time to preserve privacy (hopefully limiting spam)
+                # (saved in the database: it is executed also if the bot restarts)
+                scheduler.schedule(context.job_queue, 'delete_message', config.delete_after*3600,
+                                   query.message.chat.id, payload={'message_id': msg.message_id})
 
             # log new unrestricted user
             logger.info("NEW USER. id: %s - name: %s - chat id: %s - chat: %s",
