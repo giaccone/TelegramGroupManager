@@ -1,4 +1,5 @@
 import os
+import time
 from telegram.constants import ParseMode
 from telegram import ChatPermissions
 from telegram.error import Forbidden
@@ -47,6 +48,10 @@ async def market_words(update, context):
                                                 reply_parameters=update.message, parse_mode=ParseMode.HTML,
                                                 disable_web_page_preview=True)
 
+# seconds after which the cached list of admins of a chat is refreshed
+ADMINS_REFRESH = 600
+
+
 # slow mode
 async def slowmode_check(update, context):
     # get absolute path of the bot
@@ -54,30 +59,16 @@ async def slowmode_check(update, context):
     path = path[:path.index("/chat")]
     # restrict to real messages (not None) and groups (chat_id < 1)
     if (update.message is not None) and (update.message.chat_id < 1):
-        # check if config is already in bot_data
-        if 'slowmode_cnf' in context.bot_data:
-            slowmode_cnf = context.bot_data['slowmode_cnf']
-        else:  # otherwise read config from file
-            # read 'slowmode.ini'
+        # read config from file only once ('/slow' clears bot_data when it changes the file)
+        if 'slowmode_cnf' not in context.bot_data:
             slowmode_cnf = ConfigParser()
             slowmode_cnf.read(path + '/slowmode.ini')
+            context.bot_data['slowmode_cnf'] = slowmode_cnf
+        slowmode_cnf = context.bot_data['slowmode_cnf']
 
-        # check if this chat has available config, otherwise set defaults (to inactive)
+        # chats without a configuration: slow mode inactive (nothing is written on disk)
         if str(update.message.chat_id) not in slowmode_cnf:
-            slowmode_cnf[str(update.message.chat_id)] = {'active': '0', 'msg_num': '3', 'seconds': '30'}
-
-        # update slowmode.ini
-        with open(path + '/slowmode.ini', 'w') as file:
-            slowmode_cnf.write(file)
-
-        # update bot_data
-        context.bot_data['slowmode_cnf'] = slowmode_cnf
-
-        # get list of admin
-        if 'admins' not in context.chat_data:
-            all_admins = await context.bot.get_chat_administrators(update.effective_chat.id)
-            admins = [ele.user.id for ele in all_admins if (ele.user.is_bot is False)]
-            context.chat_data['admins'] = admins
+            return
 
         # read slowmode parameters (invalid values disable slow mode for this chat)
         try:
@@ -89,14 +80,29 @@ async def slowmode_check(update, context):
                            update.message.chat_id)
             return
 
-        # check if slow mode is active
-        if active and (update.message.from_user.id not in context.chat_data['admins']):
+        # nothing to do if slow mode is not active
+        if not active:
+            return
+
+        # get list of admin (refreshed every ADMINS_REFRESH seconds)
+        now = time.monotonic()
+        if ('admins' not in context.chat_data) or (now - context.chat_data.get('admins_time', 0) > ADMINS_REFRESH):
+            all_admins = await context.bot.get_chat_administrators(update.effective_chat.id)
+            admins = [ele.user.id for ele in all_admins if (ele.user.is_bot is False)]
+            context.chat_data['admins'] = admins
+            context.chat_data['admins_time'] = now
+
+        # counters of consecutive messages are kept per chat (user_data is shared among all groups)
+        state = context.user_data.setdefault('slowmode', {}).setdefault(update.message.chat_id, {})
+
+        # check if the user is not an admin
+        if update.message.from_user.id not in context.chat_data['admins']:
             # check if the user has already an active counter for consecutive messages
-            if ('slow_counter' in context.user_data) and (update.message.message_thread_id == context.user_data['thread']):
+            if ('slow_counter' in state) and (update.message.message_thread_id == state['thread']):
                 # check continuity
-                delta = update.message.message_id - context.user_data['last_msg_id']
+                delta = update.message.message_id - state['last_msg_id']
                 if delta == 1:  # if new message is consecutive
-                    if context.user_data['slow_counter'] == msg_num:   # if new message exceeds msg_num
+                    if state['slow_counter'] == msg_num:   # if new message exceeds msg_num
                         # notify the user
                         if update.message.from_user.username is None:
                             msg = f"{update.message.from_user.name} hai superato il limite di "
@@ -131,24 +137,22 @@ async def slowmode_check(update, context):
                         context.job_queue.run_once(delayed_unmute, int(slowmode_cnf[str(update.message.chat_id)]['seconds']))
 
                         # clean counters for this user
-                        del context.user_data['thread']
-                        del context.user_data['slow_counter']
-                        del context.user_data['last_msg_id']
+                        state.clear()
 
                     else:  # increase counter and update last_msg_id
-                        context.user_data['thread'] = update.message.message_thread_id
-                        context.user_data['slow_counter'] += 1
-                        context.user_data['last_msg_id'] = update.message.message_id
+                        state['thread'] = update.message.message_thread_id
+                        state['slow_counter'] += 1
+                        state['last_msg_id'] = update.message.message_id
 
                 else:  # message is not consecutive, reset counters
-                    context.user_data['thread'] = update.message.message_thread_id
-                    context.user_data['slow_counter'] = 1
-                    context.user_data['last_msg_id'] = update.message.message_id
+                    state['thread'] = update.message.message_thread_id
+                    state['slow_counter'] = 1
+                    state['last_msg_id'] = update.message.message_id
 
             else:  # first message by the user, initialize counters
-                context.user_data['thread'] = update.message.message_thread_id
-                context.user_data['slow_counter'] = 1
-                context.user_data['last_msg_id'] = update.message.message_id
+                state['thread'] = update.message.message_thread_id
+                state['slow_counter'] = 1
+                state['last_msg_id'] = update.message.message_id
 
 
 async def admin_tag(update, context):
