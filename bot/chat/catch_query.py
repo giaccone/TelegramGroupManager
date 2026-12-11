@@ -6,7 +6,8 @@ import config
 from telegram.constants import ParseMode
 from config import url_rules
 from util.common import safe_delete
-from chat.captcha import safe_mention
+from chat.captcha import safe_mention, mark_captcha_kick
+from chat.log_digest import queue_event
 
 # setup logger
 logger = logging.getLogger(__name__)
@@ -141,20 +142,16 @@ async def func(update, context):
                     query.message.chat.id,
                     query.message.chat.title)
             
-            # send new unrestricted user info in log chat
-            await context.bot.send_message(chat_id=config.group['log']['id'],
-                                            text="<b>NEW USER.</b>\n * id: {}\n * name: {}\n * chat: {}\n * chat id: {}".format(query.from_user.id,
-                                                                                                               query.from_user.name,
-                                                                                                               query.message.chat.id,
-                                                                                                               query.message.chat.title),
-                                            parse_mode=ParseMode.HTML)
+            # new unrestricted user info in the next summary for the log chat
+            queue_event(context, 'new', query.from_user, query.message.chat)
         
         # if answer is wrong kick user
         else:
             # delet captcha
             await safe_delete(context.bot, query.message.chat_id, query.message.message_id)
 
-            # kick
+            # kick (the user never solved the CAPTCHA: no LOST USER notice when he leaves)
+            mark_captcha_kick(context, query.from_user.id)
             await context.bot.ban_chat_member(query.message.chat.id,
                                               query.from_user.id)
             await asyncio.sleep(2)

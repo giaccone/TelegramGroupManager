@@ -1,10 +1,10 @@
 from telegram.constants import ParseMode
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup
-import config
 from telegram import ChatMember, ChatMemberRestricted, ChatPermissions
 from telegram.error import TelegramError
 from telegram.helpers import mention_html
 from util.common import safe_delete
+from chat.log_digest import queue_event
 from random import randint, sample, shuffle
 from datetime import datetime, timezone
 import logging
@@ -88,6 +88,30 @@ def safe_mention(user):
     return mention_html(user.id, user.full_name or str(user.id))
 
 
+def mark_captcha_kick(context, user_id):
+    """Remember that the bot is kicking a user who never solved the CAPTCHA (no LOST USER notice)."""
+    context.chat_data.setdefault('captcha_kicked', set()).add(user_id)
+
+
+def never_solved_captcha(context, user_id):
+    """True if 'user_id' is leaving without having solved the CAPTCHA (so no NEW USER was sent).
+
+    Also forgets the CAPTCHA still open for him, if any. Returns the list of message ids
+    of the open CAPTCHAs (to be deleted) as second value.
+    """
+    kicked = context.chat_data.get('captcha_kicked', set())
+    if user_id in kicked:
+        kicked.discard(user_id)
+        return True, []
+    pending = [k for k, v in context.chat_data.items()
+               if isinstance(v, dict) and 'answer' in v and v.get('user_id') == user_id]
+    for message_id in pending:
+        job = context.chat_data.pop(message_id)['job']
+        if not job.removed:
+            job.schedule_removal()
+    return bool(pending), pending
+
+
 # welcome message
 async def func(update, context):
     """Welcome new users in chats and announces when someone leaves"""
@@ -132,8 +156,9 @@ async def func(update, context):
         
         # set delayed kick for users that do not respond to the captcha after a given delay
         async def delayed_ban(context, update=update, msg=msg):
-            # forget the CAPTCHA
+            # forget the CAPTCHA (the user never solved it: no LOST USER notice when he leaves)
             context.chat_data.pop(msg.message_id, None)
+            mark_captcha_kick(context, update.chat_member.new_chat_member.user.id)
             # kick (errors are logged, the chat is cleaned anyway)
             try:
                 await context.bot.ban_chat_member(chat_id=update.chat_member.chat.id,
@@ -174,12 +199,20 @@ async def func(update, context):
     
     # hndle user who leave the group
     elif was_member and not is_member:
-        await context.bot.send_message(chat_id=config.group['log']['id'],
-                                       text="<b>LOST USER:</b>\n * id: {}\n * name: {}\n * chat id: {}\n * chat: {}".format(update.chat_member.new_chat_member.user.id,
-                                                                                                                            update.chat_member.new_chat_member.user.name,
-                                                                                                                            update.chat_member.chat.id,
-                                                                                                                            update.chat_member.chat.title),
-                                       parse_mode=ParseMode.HTML)
+        user = update.chat_member.new_chat_member.user
+        chat = update.chat_member.chat
+
+        # users who never solved the CAPTCHA had no NEW USER notice: no LOST USER notice either
+        skip, open_captchas = never_solved_captcha(context, user.id)
+        if skip:
+            for message_id in open_captchas:
+                await safe_delete(context.bot, chat.id, message_id)
+            logger.info("LEFT WITHOUT SOLVING CAPTCHA. id: %s - name: %s - chat: %s - chat id: %s",
+                        user.id, user.name, chat.title, chat.id)
+            return
+
+        # notice in the next summary for the log chat
+        queue_event(context, 'lost', user, chat)
 
         logger.info("LOST USER. id: %s - name: %s - chat: %s - chat id: %s",
                         update.chat_member.new_chat_member.user.id,

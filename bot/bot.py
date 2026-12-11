@@ -49,6 +49,10 @@ def main():
     application.add_handler(TypeHandler(Update, chat.track_users.func), group=-1)
     # forget users not seen for a long time (once a day)
     application.job_queue.run_repeating(chat.track_users.purge, interval=24*3600, first=60)
+    # summary of new/lost users in the log group (every 5 minutes)
+    application.job_queue.run_repeating(chat.log_digest.send_digest,
+                                        interval=chat.log_digest.DIGEST_INTERVAL,
+                                        first=chat.log_digest.DIGEST_INTERVAL)
 
     # Handle members joining/leaving chats
     application.add_handler(ChatMemberHandler(chat.captcha.func, ChatMemberHandler.CHAT_MEMBER))
