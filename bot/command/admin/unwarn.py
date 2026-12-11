@@ -1,7 +1,7 @@
 import os
 import sqlite3
 import logging
-from util.decorator import restricted
+from util.decorator import restricted, needs_reply
 from telegram.constants import ParseMode
 from util.database_functions import isin, update_user, remove_user
 
@@ -27,6 +27,7 @@ cursor.execute("CREATE TABLE IF NOT EXISTS warning_list ( \
 conn.commit()
 
 @restricted
+@needs_reply
 async def func(update, context):
     """
     This command is executed sending the command:

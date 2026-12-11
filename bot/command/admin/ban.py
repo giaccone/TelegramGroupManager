@@ -1,5 +1,6 @@
 from util.decorator import restricted
-from util.common import resolve_target, notify_admin_error, TargetNotFound
+from util.common import resolve_target, notify_admin_error, TargetNotFound, explain_telegram_error
+from telegram.error import TelegramError
 import logging
 from telegram.constants import ParseMode
 
@@ -26,7 +27,13 @@ async def func(update, context):
     admin_name = update.message.from_user.username
 
     # ban
-    await context.bot.ban_chat_member(chat_id, user_id)
+    try:
+        await context.bot.ban_chat_member(chat_id, user_id)
+    except TelegramError as err:
+        logger.warning("ban failed - chat_id: %s - user_id: %s - error: %s", chat_id, user_id, err)
+        await notify_admin_error(update, context, f"Ban non riuscito: {explain_telegram_error(err)}.")
+        await context.bot.delete_message(chat_id, update.message.message_id)
+        return
     # log message
     log_message="action: ban - Chat: {}" \
                 " - Chat_id: {}" \

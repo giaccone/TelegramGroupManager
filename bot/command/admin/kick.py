@@ -1,5 +1,6 @@
 from util.decorator import restricted
-from util.common import resolve_target, notify_admin_error, TargetNotFound
+from util.common import resolve_target, notify_admin_error, TargetNotFound, explain_telegram_error
+from telegram.error import TelegramError
 import asyncio
 import logging
 from telegram.constants import ParseMode
@@ -28,9 +29,23 @@ async def func(update, context):
     admin_name = update.message.from_user.username
 
     # kick
-    await context.bot.ban_chat_member(chat_id, user_id)
+    try:
+        await context.bot.ban_chat_member(chat_id, user_id)
+    except TelegramError as err:
+        logger.warning("kick failed - chat_id: %s - user_id: %s - error: %s", chat_id, user_id, err)
+        await notify_admin_error(update, context, f"Kick non riuscito: {explain_telegram_error(err)}.")
+        await context.bot.delete_message(chat_id, update.message.message_id)
+        return
     await asyncio.sleep(2)
-    await context.bot.unban_chat_member(chat_id, user_id)
+    try:
+        await context.bot.unban_chat_member(chat_id, user_id)
+    except TelegramError as err:
+        logger.warning("kick (unban step) failed - chat_id: %s - user_id: %s - error: %s", chat_id, user_id, err)
+        await notify_admin_error(update, context, "Attenzione: l'utente è stato bannato ma non sbloccato, "
+                                 f"quindi è rimasto bannato ({explain_telegram_error(err)}). Usa /unban.",
+                                 ttl=120)
+        await context.bot.delete_message(chat_id, update.message.message_id)
+        return
     # log message
     log_message="action: kick - Chat: {}" \
                 " - Chat_id: {}" \

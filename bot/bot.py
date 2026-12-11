@@ -8,6 +8,7 @@ from telegram.ext import filters
 from config import TOKEN
 import chat
 from command import command_handler
+from util import error_handler
 
 # other modules
 # ------------
@@ -33,6 +34,9 @@ logger = logging.getLogger(__name__)
 def main():
     # initialize bot
     application = ApplicationBuilder().token(TOKEN).build()
+
+    # global error handler (log + notice in the log group)
+    application.add_error_handler(error_handler.handler)
 
     # Record the users seen in the groups (separate handler group: it runs before the others
     # and never prevents them from running)

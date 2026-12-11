@@ -1,5 +1,7 @@
 # import modules
-from util.decorator import restricted
+from util.decorator import restricted, needs_reply
+from telegram.error import TelegramError
+from util.common import notify_admin_group, describe_action_failure
 import logging
 
 # setup logger
@@ -7,6 +9,7 @@ logger = logging.getLogger(__name__)
 
 
 @restricted
+@needs_reply
 async def func(update, context):
     """
     This command is executed sending the command:
@@ -45,8 +48,14 @@ async def func(update, context):
 
     # set delayed action
     async def delayed_ban(context, update=update, log_message=log_message):
-        await context.bot.ban_chat_member(chat_id=update.message.chat.id,
-                                          user_id=update.message.reply_to_message.from_user.id)
+        target = update.message.reply_to_message.from_user
+        try:
+            await context.bot.ban_chat_member(chat_id=update.message.chat.id, user_id=target.id)
+        except TelegramError as err:
+            logger.warning("autoban failed - chat_id: %s - user_id: %s - error: %s", update.message.chat.id, target.id, err)
+            await notify_admin_group(context, describe_action_failure("Autoban", update.message.chat.title,
+                                                                      target.id, target.first_name, target.username, err))
+            return
         logger.info(log_message)
         
 

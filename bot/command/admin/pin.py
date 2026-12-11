@@ -1,8 +1,9 @@
 # import modules
-from util.decorator import restricted
+from util.decorator import restricted, needs_reply
 
 
 @restricted
+@needs_reply
 async def func(update, context):
     # pin message
     await context.bot.pin_chat_message(chat_id=update.message.chat_id,

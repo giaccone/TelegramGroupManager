@@ -1,6 +1,9 @@
 import logging
+from html import escape
 from telegram import MessageEntity
-from telegram.error import BadRequest
+from telegram.constants import ParseMode
+from telegram.error import BadRequest, Forbidden, TelegramError
+from config import group
 from util.users import get_registry, normalize_username
 
 # setup logger
@@ -87,11 +90,51 @@ async def resolve_target(update, context, default_reason=None):
     return member.user, reason
 
 
-async def notify_admin_error(update, context, text):
-    """Reply to the admin with an error message that deletes itself after a few seconds."""
+async def notify_admin_error(update, context, text, ttl=ERROR_MESSAGE_TTL):
+    """Reply to the admin with an error message that deletes itself after 'ttl' seconds."""
     msg = await update.message.reply_text(text=text)
 
     async def delayed_clean(context, chat_id=msg.chat_id, message_id=msg.message_id):
         await context.bot.delete_message(chat_id=chat_id, message_id=message_id)
 
-    context.job_queue.run_once(delayed_clean, ERROR_MESSAGE_TTL)
+    context.job_queue.run_once(delayed_clean, ttl)
+
+
+# known Telegram error messages (lowercase fragments) and their explanation for the admins
+_TELEGRAM_ERRORS = [
+    (("administrator", "chat owner", "user_admin_invalid"), "non posso agire su un amministratore o sul proprietario del gruppo"),
+    (("not enough rights", "chat_admin_required", "have no rights"), "il bot non ha i permessi necessari in questo gruppo"),
+    (("user not found", "participant_id_invalid", "user_id_invalid"), "utente non trovato"),
+]
+
+
+def explain_telegram_error(err):
+    """Return a short Italian explanation of a TelegramError for the admins."""
+    text = str(err)
+    low = text.lower()
+    for fragments, explanation in _TELEGRAM_ERRORS:
+        if any(f in low for f in fragments):
+            return explanation
+    if isinstance(err, Forbidden):
+        return "il bot non può agire in questo gruppo (non è admin o è stato rimosso)"
+    return f"errore di Telegram: {text}"
+
+
+async def notify_admin_group(context, text):
+    """Send a message to the admin group (used when a delayed action fails).
+
+    Errors are only logged: a failed notification must never raise.
+    """
+    try:
+        await context.bot.send_message(chat_id=group['admin']['id'], text=text, parse_mode=ParseMode.HTML)
+    except TelegramError as err:
+        logger.error("cannot notify the admin group: %s", err)
+
+
+def describe_action_failure(action, chat_title, user_id, first_name, username, err):
+    """Text for the admin group when a delayed action fails (HTML, escaped)."""
+    who = f"@{username}" if username else (first_name or "")
+    return (f"<b>⚠️ {escape(action)} non riuscito</b>\n"
+            f" * gruppo: {escape(str(chat_title))}\n"
+            f" * utente: {escape(who)} (id <code>{user_id}</code>)\n"
+            f" * motivo: {escape(explain_telegram_error(err))}")
