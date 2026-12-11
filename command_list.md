@@ -28,7 +28,9 @@
 | `/pin`                           | answering to the message to be pinned    |
 | `/slow flag n_mex seconds`       | read footnote [1]                        |
 | `/say message`                   | standalone message or answering to a message                        |
-| `/log`                           |                                          |
+| `/log`                           | current log file (file sent in private chat) |
+| `/log -err`                      | only warnings and errors of the current log file (private chat) |
+| `/log -all`                      | all log files, current and rotated, in a .zip file (private chat) |
 
 
 [0] how `ban`, `kick` and `unban` identify the user:
@@ -48,6 +50,10 @@
     * 1: activate
 * `n_mex`: max allowed consecutive number of messages
 * `seconds`: seconds muted if `n+1` consecutive messages are sent
+
+
+[2] log files: `Nika.log` is rotated when it reaches 2 MB (`Nika.log.1`, `Nika.log.2`, ...);
+the last 10 rotated files are kept.
 
 
 ## user commands

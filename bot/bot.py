@@ -13,13 +13,19 @@ from util import error_handler
 # other modules
 # ------------
 import logging
+from logging.handlers import RotatingFileHandler
 
 # set basic logging
 # -----------------
 # get absolute path of the bot
 path = os.path.dirname(os.path.abspath(__file__))
-logging.basicConfig(filename=path + '/Nika.log',
-                    encoding='utf-8',
+# rotate the log: when Nika.log reaches LOG_MAX_BYTES it becomes Nika.log.1 (and so on),
+# keeping at most LOG_BACKUP_COUNT old files
+LOG_MAX_BYTES = 2 * 1024 * 1024
+LOG_BACKUP_COUNT = 10
+log_handler = RotatingFileHandler(path + '/Nika.log', maxBytes=LOG_MAX_BYTES,
+                                  backupCount=LOG_BACKUP_COUNT, encoding='utf-8')
+logging.basicConfig(handlers=[log_handler],
                     level=logging.INFO,
                     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
 # set higher logging level for httpx/apscheduler to avoid excessive verbosity
